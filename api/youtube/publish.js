@@ -1,4 +1,4 @@
-import { getGoogleAuth, notConnected, sendJson } from '../_google.js';
+import { getGoogleAuth, isDriveId, notConnected, safeMessage, sendJson } from '../_google.js';
 
 // POST { driveFileId, title, description?, tags?, privacyStatus?, coverFileId? }
 // Streams the Drive file into a YouTube resumable upload in 8MB chunks.
@@ -27,10 +27,26 @@ export default async function handler(req, res) {
   if (!auth) return notConnected(res);
   const { driveFileId, title, description, tags, privacyStatus, coverFileId } =
     req.body || {};
-  if (!driveFileId || !title) {
+  if (!isDriveId(driveFileId) || (coverFileId && !isDriveId(coverFileId))) {
+    return sendJson(res, 400, {
+      error: 'invalid_file',
+      message: 'driveFileId / coverFileId sahi nahi hai.',
+    });
+  }
+  if (typeof title !== 'string' || !title.trim()) {
     return sendJson(res, 400, {
       error: 'missing_fields',
-      message: 'driveFileId aur title lazmi hain.',
+      message: 'title lazmi hai.',
+    });
+  }
+  if (
+    (description !== undefined && typeof description !== 'string') ||
+    (tags !== undefined &&
+      (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string' || t.length > 100)))
+  ) {
+    return sendJson(res, 400, {
+      error: 'invalid_fields',
+      message: 'description / tags ki type sahi nahi hai.',
     });
   }
   const privacy = ['public', 'unlisted', 'private'].includes(privacyStatus)
@@ -69,7 +85,7 @@ export default async function handler(req, res) {
       const body = await init.json().catch(() => null);
       return sendJson(res, init.status, {
         error: 'youtube_error',
-        message: body?.error?.message || 'YouTube upload start nahi hua.',
+        message: safeMessage(body?.error?.message, 'YouTube upload start nahi hua.'),
       });
     }
     const sessionUrl = init.headers.get('location');
@@ -161,10 +177,10 @@ export default async function handler(req, res) {
         thumbnailSet = thumb.ok;
         if (!thumb.ok) {
           const body = await thumb.json().catch(() => null);
-          thumbnailError = body?.error?.message || `Thumbnail fail (${thumb.status})`;
+          thumbnailError = safeMessage(body?.error?.message, `Thumbnail fail (${thumb.status})`);
         }
       } catch (e) {
-        thumbnailError = e.message || 'Thumbnail fail ho gaya.';
+        thumbnailError = safeMessage(e.message, 'Thumbnail fail ho gaya.');
       }
     }
 
@@ -178,7 +194,7 @@ export default async function handler(req, res) {
   } catch (e) {
     sendJson(res, e.status || 502, {
       error: 'publish_error',
-      message: e.message || 'Publish fail ho gaya.',
+      message: safeMessage(e.message, 'Publish fail ho gaya.'),
     });
   }
 }
