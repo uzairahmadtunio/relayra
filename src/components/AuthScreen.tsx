@@ -230,8 +230,7 @@ export function AuthScreen({
                 <div className="flex items-start gap-2 rounded-lg bg-[#F5F7FA] border border-[#E6EBF1] px-3 py-2.5 text-[11px] text-[#475569]">
                   <Info className="w-3.5 h-3.5 text-[#0F9D68] shrink-0 mt-0.5" />
                   <span>
-                    Seed account: <strong className="font-mono text-[#0A1128]">uzair@relayra.studio</strong> /{' '}
-                    <strong className="font-mono text-[#0A1128]">relayra123</strong> (or create a new local account below).
+                    Pehli dafa hai to neeche naya local account banayein. Ye account sirf is device par rehta hai.
                   </span>
                 </div>
               )}
