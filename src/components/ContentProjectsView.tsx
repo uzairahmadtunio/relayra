@@ -16,7 +16,8 @@ import {
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { MediaThumbnail, Modal, SwitchToggle } from './UiPrimitives';
 import { formatAssetCode, isValidSetRange, isValidTime } from '../store/seedData';
-import type { Platform, Project } from '../types';
+import type { ChannelBindings, Platform, Project } from '../types';
+import { connectionDisplayName, useConnections } from './connections';
 
 const ALL_PLATFORMS: Platform[] = ['youtube', 'instagram', 'facebook', 'tiktok'];
 
@@ -440,6 +441,8 @@ export function ContentProjectsView({
   const [editSlots, setEditSlots] = useState('');
   const [editFolder, setEditFolder] = useState('');
   const [editPlatforms, setEditPlatforms] = useState<Platform[]>([]);
+  const [editBindings, setEditBindings] = useState<ChannelBindings>({});
+  const conns = useConnections();
   const [editError, setEditError] = useState('');
 
   const getStockInfo = (project: Project) => {
@@ -481,6 +484,7 @@ export function ContentProjectsView({
     setEditSlots(project.postingTimes.join(', '));
     setEditFolder(project.driveFolder);
     setEditPlatforms(project.platforms);
+    setEditBindings(project.channelBindings || {});
     setEditError('');
   };
 
@@ -521,6 +525,7 @@ export function ContentProjectsView({
       postingTimes: [...new Set(rawSlots)].sort(),
       driveFolder: editFolder.trim(),
       platforms: editPlatforms,
+      channelBindings: editBindings,
     });
     setEditing(null);
   };
@@ -901,6 +906,111 @@ export function ContentProjectsView({
                 );
               })}
             </div>
+          </div>
+
+          {/* Multi-account bindings: which account/channel this project uses */}
+          <div className="space-y-3 rounded-lg border border-[#E6EBF1] bg-[#F8FAFC] p-3">
+            <p className="text-xs font-semibold text-[#0A1128]">Accounts for this project</p>
+            <p className="text-[11px] text-[#64748B]">Connect accounts in Integrations first. Each project can use a different Gmail, channel, Page or Drive.</p>
+            {editPlatforms.includes('youtube') && (
+              <label className="block">
+                <span className="block text-[11px] font-semibold text-[#475569] mb-1">YouTube channel</span>
+                <select
+                  value={editBindings.youtube ? `${editBindings.youtube.connectionId}|${editBindings.youtube.channelId}` : ''}
+                  onChange={(e) => {
+                    const [connectionId, channelId] = e.target.value.split('|');
+                    const conn = conns.google.find((c) => c.id === connectionId);
+                    const ch = conn?.channels?.find((x) => x.id === channelId);
+                    setEditBindings((b) => ({ ...b, youtube: channelId ? { connectionId, channelId, channelTitle: ch?.title || channelId } : undefined }));
+                  }}
+                  className="w-full rounded-lg border border-[#E6EBF1] bg-white px-3 py-2 text-sm min-h-[42px]"
+                >
+                  <option value="">Default connected channel</option>
+                  {conns.google.flatMap((c) => (c.channels || []).map((ch) => (
+                    <option key={`${c.id}|${ch.id}`} value={`${c.id}|${ch.id}`}>{ch.title} — {connectionDisplayName(c)}</option>
+                  )))}
+                </select>
+              </label>
+            )}
+            {editPlatforms.includes('facebook') && (
+              <label className="block">
+                <span className="block text-[11px] font-semibold text-[#475569] mb-1">Facebook Page</span>
+                <select
+                  value={editBindings.facebook ? `${editBindings.facebook.connectionId}|${editBindings.facebook.pageId}` : ''}
+                  onChange={(e) => {
+                    const [connectionId, pageId] = e.target.value.split('|');
+                    const conn = conns.meta.find((c) => c.id === connectionId);
+                    const pg = conn?.pages?.find((x) => x.id === pageId);
+                    setEditBindings((b) => ({ ...b, facebook: pageId ? { connectionId, pageId, pageName: pg?.name || pageId } : undefined }));
+                  }}
+                  className="w-full rounded-lg border border-[#E6EBF1] bg-white px-3 py-2 text-sm min-h-[42px]"
+                >
+                  <option value="">Default connected Page</option>
+                  {conns.meta.flatMap((c) => (c.pages || []).map((pg) => (
+                    <option key={`${c.id}|${pg.id}`} value={`${c.id}|${pg.id}`}>{pg.name} — {connectionDisplayName(c)}</option>
+                  )))}
+                </select>
+              </label>
+            )}
+            {editPlatforms.includes('instagram') && (
+              <label className="block">
+                <span className="block text-[11px] font-semibold text-[#475569] mb-1">Instagram account</span>
+                <select
+                  value={editBindings.instagram ? `${editBindings.instagram.connectionId}|${editBindings.instagram.igId}` : ''}
+                  onChange={(e) => {
+                    const [connectionId, igId] = e.target.value.split('|');
+                    const conn = conns.meta.find((c) => c.id === connectionId);
+                    const ig = conn?.instagram?.find((x) => x.id === igId);
+                    setEditBindings((b) => ({ ...b, instagram: igId ? { connectionId, igId, username: ig?.username || ig?.pageName || igId } : undefined }));
+                  }}
+                  className="w-full rounded-lg border border-[#E6EBF1] bg-white px-3 py-2 text-sm min-h-[42px]"
+                >
+                  <option value="">Default connected Instagram</option>
+                  {conns.meta.flatMap((c) => (c.instagram || []).map((ig) => (
+                    <option key={`${c.id}|${ig.id}`} value={`${c.id}|${ig.id}`}>@{ig.username || ig.pageName} — {connectionDisplayName(c)}</option>
+                  )))}
+                </select>
+              </label>
+            )}
+            {editPlatforms.includes('tiktok') && (
+              <label className="block">
+                <span className="block text-[11px] font-semibold text-[#475569] mb-1">TikTok account</span>
+                <select
+                  value={editBindings.tiktok?.connectionId || ''}
+                  onChange={(e) => {
+                    const conn = conns.tiktok.find((c) => c.id === e.target.value);
+                    setEditBindings((b) => ({ ...b, tiktok: conn ? { connectionId: conn.id, openId: conn.accountId, username: conn.accountLabel } : undefined }));
+                  }}
+                  className="w-full rounded-lg border border-[#E6EBF1] bg-white px-3 py-2 text-sm min-h-[42px]"
+                >
+                  <option value="">Default connected TikTok</option>
+                  {conns.tiktok.map((c) => (
+                    <option key={c.id} value={c.id}>{connectionDisplayName(c)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="block">
+              <span className="block text-[11px] font-semibold text-[#475569] mb-1">Google Drive account (content folder)</span>
+              <select
+                value={editBindings.drive?.connectionId || ''}
+                onChange={(e) => {
+                  const conn = conns.google.find((c) => c.id === e.target.value);
+                  setEditBindings((b) => ({
+                    ...b,
+                    drive: conn
+                      ? { connectionId: conn.id, accountLabel: conn.accountLabel, folderId: b.drive?.folderId || '', folderName: b.drive?.folderName || '' }
+                      : undefined,
+                  }));
+                }}
+                className="w-full rounded-lg border border-[#E6EBF1] bg-white px-3 py-2 text-sm min-h-[42px]"
+              >
+                <option value="">Default connected Drive</option>
+                {conns.google.map((c) => (
+                  <option key={c.id} value={c.id}>{connectionDisplayName(c)}</option>
+                ))}
+              </select>
+            </label>
           </div>
           {editError && (
             <p className="text-xs font-medium text-red-600" role="alert">

@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Link2, Settings2 } from 'lucide-react';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { Modal } from './UiPrimitives';
-import type { IntegrationItem, Platform } from '../types';
+import type { ConnectionProvider, ConnectionSummary, IntegrationItem, Platform } from '../types';
+import { connectUrl, connectionDisplayName, useConnections } from './connections';
 
 export function IntegrationsView({
   integrations,
@@ -20,6 +21,7 @@ export function IntegrationsView({
   ) => void;
 }) {
   const [managingId, setManagingId] = useState<string | null>(null);
+  const conns = useConnections();
   const managing = integrations.find((i) => i.id === managingId) ?? null;
   const [google, setGoogle] = useState<{
     connected: boolean;
@@ -109,6 +111,79 @@ export function IntegrationsView({
           Honest connection status for every publishing channel and Google Drive asset folder.
         </p>
       </div>
+
+
+      {/* Multi-account connections: every Gmail / Facebook login / TikTok */}
+      <section className="card-surface p-6 space-y-5" aria-label="Connected accounts">
+        <div>
+          <h2 className="font-display text-lg font-bold text-[#0A1128]">Connected accounts</h2>
+          <p className="text-xs text-[#64748B] mt-1">
+            Connect as many accounts as you need — each project chooses its own YouTube channel,
+            Facebook Page, Instagram, TikTok and Drive folder in Project settings.
+          </p>
+        </div>
+        {([
+          { provider: 'google' as ConnectionProvider, title: 'Google (YouTube + Drive)', list: conns.google, configured: true },
+          { provider: 'meta' as ConnectionProvider, title: 'Meta (Facebook + Instagram)', list: conns.meta, configured: conns.metaConfigured },
+          { provider: 'tiktok' as ConnectionProvider, title: 'TikTok', list: conns.tiktok, configured: conns.tiktokConfigured },
+        ]).map((group) => (
+          <div key={group.provider} className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[#0A1128]">
+                {group.title} <span className="text-[#64748B] font-normal">({group.list.length})</span>
+              </h3>
+              <button
+                type="button"
+                disabled={!group.configured}
+                onClick={() => { const u = connectUrl(group.provider, workspaceId); if (u) window.location.href = u; }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] disabled:opacity-40 text-[#0A1128] text-[11px] font-semibold min-h-[36px]"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                {group.list.length ? 'Add another account' : 'Connect account'}
+              </button>
+            </div>
+            {conns.loading ? (
+              <p className="text-xs text-[#64748B]">Checking connections…</p>
+            ) : group.list.length === 0 ? (
+              <p className="text-xs text-[#64748B]">{group.configured ? 'No account connected yet.' : 'App setup pending.'}</p>
+            ) : (
+              <ul className="divide-y divide-[#E6EBF1] border border-[#E6EBF1] rounded-lg">
+                {group.list.map((c: ConnectionSummary) => (
+                  <li key={c.id} className="px-4 py-3 flex flex-wrap items-center gap-2">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-[#0A1128] truncate">{connectionDisplayName(c)}</p>
+                      <p className="text-[11px] text-[#64748B] truncate">
+                        {group.provider === 'google' && ((c.channels || []).map((ch) => ch.title).join(' · ') || 'No YouTube channel')}
+                        {group.provider === 'meta' && [
+                          ...(c.pages || []).map((pg) => pg.name),
+                          ...(c.instagram || []).map((ig) => `@${ig.username || ig.pageName}`),
+                        ].join(' · ') || 'No Pages'}
+                        {group.provider === 'tiktok' && (c.tokenExpired ? 'Token expired — reconnect' : 'Connected')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm(`Disconnect ${connectionDisplayName(c)}? Projects using it will stop publishing until reconnected.`)) return;
+                        await fetch(`/api/auth/${group.provider}/disconnect`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ connectionId: c.id }),
+                        }).catch(() => null);
+                        onPushToast('Account disconnected', connectionDisplayName(c), 'info');
+                        conns.reload();
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold min-h-[36px]"
+                    >
+                      Disconnect
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ))}
+      </section>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {integrations.map((item) => {
@@ -220,7 +295,7 @@ export function IntegrationsView({
                     />
                   ) : metaPending && meta?.configured ? (
                     <a
-                      href={`/api/auth/meta/start?workspaceId=${encodeURIComponent(workspaceId || '')}`}
+                      href="#" onClick={(e) => { e.preventDefault(); const u = connectUrl('meta', workspaceId); if (u) window.location.href = u; }}
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
                     >
                       <Link2 className="w-3.5 h-3.5" />
@@ -243,7 +318,7 @@ export function IntegrationsView({
                     </button>
                   ) : googlePending ? (
                     <a
-                      href={`/api/auth/google/start?workspaceId=${encodeURIComponent(workspaceId || '')}`}
+                      href="#" onClick={(e) => { e.preventDefault(); const u = connectUrl('google', workspaceId); if (u) window.location.href = u; }}
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
                     >
                       <Link2 className="w-3.5 h-3.5" />
@@ -260,7 +335,7 @@ export function IntegrationsView({
                     </button>
                   ) : isTikTokPending && tiktok?.configured ? (
                     <a
-                      href="/api/auth/tiktok/start"
+                      href="#" onClick={(e) => { e.preventDefault(); const u = connectUrl('tiktok', workspaceId); if (u) window.location.href = u; }}
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
                     >
                       <Link2 className="w-3.5 h-3.5" />
@@ -277,7 +352,7 @@ export function IntegrationsView({
                     </button>
                   ) : isGoogleItem(item.id) ? (
                     <a
-                      href={`/api/auth/google/start?workspaceId=${encodeURIComponent(workspaceId || '')}`}
+                      href="#" onClick={(e) => { e.preventDefault(); const u = connectUrl('google', workspaceId); if (u) window.location.href = u; }}
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
                     >
                       <Link2 className="w-3.5 h-3.5" />
@@ -356,7 +431,7 @@ export function IntegrationsView({
                         setTiktok({ configured: true, connected: false });
                         onPushToast('TikTok disconnected', undefined, 'info');
                       } else if (managing.id === 'tiktok' && tiktok?.configured) {
-                        window.location.href = '/api/auth/tiktok/start';
+                        { const u = connectUrl('tiktok', workspaceId); if (u) window.location.href = u; }
                         return;
                       } else if (isMetaItem(managing.id) && metaConnected) {
                         await fetch('/api/auth/meta/disconnect', { method: 'POST' }).catch(
@@ -365,7 +440,7 @@ export function IntegrationsView({
                         setMeta({ configured: true, connected: false });
                         onPushToast('Meta disconnected', undefined, 'info');
                       } else if (isMetaItem(managing.id) && meta?.configured) {
-                        window.location.href = `/api/auth/meta/start?workspaceId=${encodeURIComponent(workspaceId || '')}`;
+                        { const u = connectUrl('meta', workspaceId); if (u) window.location.href = u; }
                         return;
                       } else if (isGoogleItem(managing.id) && googleConnected) {
                         await fetch('/api/auth/google/disconnect', { method: 'POST' }).catch(
@@ -374,7 +449,7 @@ export function IntegrationsView({
                         setGoogle({ connected: false });
                         onPushToast('Google disconnected', undefined, 'info');
                       } else if (isGoogleItem(managing.id)) {
-                        window.location.href = `/api/auth/google/start?workspaceId=${encodeURIComponent(workspaceId || '')}`;
+                        { const u = connectUrl('google', workspaceId); if (u) window.location.href = u; }
                         return;
                       } else {
                         onToggleIntegration(managing.id);

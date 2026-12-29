@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CalendarClock, CheckCircle2, FileText, Film, Folder, Image as ImageIcon, Loader2, RefreshCw, Upload } from 'lucide-react';
 import type { Project } from '../types';
+import { connectionDisplayName, useConnections } from './connections';
 
 type DriveFolder = { id: string; name: string };
 type ScanSet = {
@@ -31,6 +32,9 @@ export function DrivePicker({
     caption: string;
     platform?: 'youtube' | 'facebook';
     pageId?: string;
+    connectionId?: string;
+    driveConnectionId?: string;
+    channelId?: string;
   }) => void;
 }) {
   const youtubeProjects = projects.filter((p) => p.platforms.includes('youtube'));
@@ -49,6 +53,12 @@ export function DrivePicker({
     instagram?: { id: string; username: string | null; pageName: string }[];
   } | null>(null);
   const [pageId, setPageId] = useState('');
+  const conns = useConnections();
+  const [driveConnectionId, setDriveConnectionId] = useState('');
+  const [metaConnectionId, setMetaConnectionId] = useState('');
+  const project = projects.find((p) => p.id === projectId) || youtubeProjects[0];
+  const effectiveDriveConnectionId =
+    driveConnectionId || project?.channelBindings?.drive?.connectionId || conns.google[0]?.id || '';
 
   useEffect(() => {
     fetch('/api/auth/meta/status')
@@ -61,7 +71,9 @@ export function DrivePicker({
   }, []);
 
   useEffect(() => {
-    fetch('/api/drive/folders')
+    if (conns.loading) return;
+    setState('loading'); setFolders([]); setFolderId(''); setScan(null);
+    fetch(`/api/drive/folders${effectiveDriveConnectionId ? `?connectionId=${encodeURIComponent(effectiveDriveConnectionId)}` : ''}`)
       .then(async (r) => {
         if (r.status === 401) { setState('not-connected'); return; }
         if (!r.ok) throw new Error('folders fail');
@@ -70,13 +82,14 @@ export function DrivePicker({
         setState('ready');
       })
       .catch(() => setState('error'));
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveDriveConnectionId, conns.loading]);
 
   const runScan = async () => {
     if (!folderId) return;
     setScanning(true); setMessage(''); setScan(null);
     try {
-      const r = await fetch(`/api/drive/scan?folderId=${encodeURIComponent(folderId)}`);
+      const r = await fetch(`/api/drive/scan?folderId=${encodeURIComponent(folderId)}${effectiveDriveConnectionId ? `&connectionId=${encodeURIComponent(effectiveDriveConnectionId)}` : ''}`);
       const data = await r.json().catch(() => null);
       if (!r.ok) throw new Error(data?.message || 'Scan failed.');
       setScan(data);
@@ -100,6 +113,9 @@ export function DrivePicker({
           title,
           description: set.captionText || '',
           privacyStatus: 'unlisted',
+          connectionId: project?.channelBindings?.youtube?.connectionId || effectiveDriveConnectionId || undefined,
+          driveConnectionId: effectiveDriveConnectionId || undefined,
+          channelId: project?.channelBindings?.youtube?.channelId,
         }),
       });
       const data = await r.json().catch(() => null);
@@ -123,6 +139,8 @@ export function DrivePicker({
         body: JSON.stringify({
           platform: 'facebook',
           pageId,
+          connectionId: metaConnectionId || undefined,
+          driveConnectionId: effectiveDriveConnectionId || undefined,
           driveFileId: set.video.id,
           caption: set.captionText || '',
           title,
@@ -163,9 +181,19 @@ export function DrivePicker({
                 {youtubeProjects.length === 0 && <option value="">No YouTube project</option>}
                 {youtubeProjects.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.postingTimes.join(' · ')})</option>)}
               </select>
-              <select value={pageId} onChange={(e) => setPageId(e.target.value)} disabled={!meta?.pages?.length} className="sm:w-52 min-h-[42px] rounded-lg border border-[#E6EBF1] px-3 text-sm text-[#0A1128] bg-white disabled:opacity-50" aria-label="Select Facebook Page">
+              <select value={pageId} onChange={(e) => {
+                  setPageId(e.target.value);
+                  const owner = conns.meta.find((c) => (c.pages || []).some((p) => p.id === e.target.value));
+                  setMetaConnectionId(owner?.id || '');
+                }} disabled={!meta?.pages?.length} className="sm:w-52 min-h-[42px] rounded-lg border border-[#E6EBF1] px-3 text-sm text-[#0A1128] bg-white disabled:opacity-50" aria-label="Select Facebook Page">
                 {!meta?.pages?.length && <option value="">{meta === null ? 'Facebook check…' : 'No Facebook Page connected'}</option>}
-                {(meta?.pages || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {conns.meta.flatMap((c) => (c.pages || []).map((p) => (
+                  <option key={`${c.id}|${p.id}`} value={p.id}>{p.name} — {connectionDisplayName(c)}</option>
+                )))}
+              </select>
+              <select value={effectiveDriveConnectionId} onChange={(e) => setDriveConnectionId(e.target.value)} disabled={!conns.google.length} className="sm:w-56 min-h-[42px] rounded-lg border border-[#E6EBF1] px-3 text-sm text-[#0A1128] bg-white disabled:opacity-50" aria-label="Select Google Drive account">
+                {!conns.google.length && <option value="">No Google account connected</option>}
+                {conns.google.map((c) => <option key={c.id} value={c.id}>Drive: {connectionDisplayName(c)}</option>)}
               </select>
               <select value={folderId} onChange={(e) => setFolderId(e.target.value)} className="flex-1 min-h-[42px] rounded-lg border border-[#E6EBF1] px-3 text-sm text-[#0A1128] bg-white" aria-label="Select Drive folder">
                 <option value="">Select a folder ({folders.length} folders)</option>
@@ -202,7 +230,10 @@ export function DrivePicker({
                         const pid = projectId || youtubeProjects[0]?.id;
                         if (!pid || !set.video || !onScheduleDriveSet) return;
                         const title = (set.captionText || '').split('\n')[0].trim() || set.video.name.replace(/\.[^.]+$/, '');
-                        onScheduleDriveSet({ projectId: pid, videoNumber: set.number, driveFileId: set.video.id, coverFileId: set.cover?.id, title, caption: set.captionText || '' });
+                        onScheduleDriveSet({ projectId: pid, videoNumber: set.number, driveFileId: set.video.id, coverFileId: set.cover?.id, title, caption: set.captionText || '',
+                          connectionId: project?.channelBindings?.youtube?.connectionId || effectiveDriveConnectionId || undefined,
+                          driveConnectionId: effectiveDriveConnectionId || undefined,
+                          channelId: project?.channelBindings?.youtube?.channelId });
                         setMessage(`Set ${String(set.number).padStart(3, '0')} scheduled at the next project slot. See it in the Queue.`);
                       }} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#16C784] text-[#0F9D68] hover:bg-[#E8F9F2] text-[11px] font-semibold disabled:opacity-40">
                         <CalendarClock className="w-3.5 h-3.5" />
@@ -220,7 +251,9 @@ export function DrivePicker({
                         const pid = projectId || youtubeProjects[0]?.id;
                         if (!pid || !set.video || !onScheduleDriveSet || !pageId) return;
                         const title = (set.captionText || '').split('\n')[0].trim() || set.video.name.replace(/\.[^.]+$/, '');
-                        onScheduleDriveSet({ projectId: pid, videoNumber: set.number, driveFileId: set.video.id, coverFileId: set.cover?.id, title, caption: set.captionText || '', platform: 'facebook', pageId });
+                        onScheduleDriveSet({ projectId: pid, videoNumber: set.number, driveFileId: set.video.id, coverFileId: set.cover?.id, title, caption: set.captionText || '', platform: 'facebook', pageId,
+                          connectionId: metaConnectionId || project?.channelBindings?.facebook?.connectionId || undefined,
+                          driveConnectionId: effectiveDriveConnectionId || undefined });
                         setMessage(`Set ${String(set.number).padStart(3, '0')} scheduled for Facebook at the next project slot. See it in the Queue.`);
                       }} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#1877F2] text-[#1877F2] hover:bg-blue-50 text-[11px] font-semibold disabled:opacity-40">
                         <CalendarClock className="w-3.5 h-3.5" />
