@@ -50,15 +50,10 @@ function loadLocalAccounts(): LocalAuthAccount[] {
   } catch {
     // Ignore storage read errors
   }
-  const seed: LocalAuthAccount[] = [
-    {
-      id: 'acc-seed-uzair',
-      name: 'Uzair Ahmad',
-      email: 'uzair@relayra.studio',
-      passwordHash: hashLocalPassword('relayra123'),
-      createdAt: '2026-12-01',
-    },
-  ];
+  // No seed account with a known password (Phase 9 audit fix).
+  // Local auth is a device-local gate only, not server security;
+  // first user creates their own account on this device.
+  const seed: LocalAuthAccount[] = [];
   try {
     window.localStorage.setItem(AUTH_ACCOUNTS_KEY, JSON.stringify(seed));
   } catch {
@@ -161,6 +156,60 @@ export function useRelayraStore() {
       // Ignore storage quota errors gracefully
     }
   }, [state]);
+
+  // Phase 9: best-effort Supabase queue sync. Local state stays the
+  // source of truth on this device; when the DB is not configured the
+  // API returns 503 and we silently keep the local fallback.
+  const syncTimer = useRef<number | null>(null);
+  useEffect(() => {
+    if (syncTimer.current) window.clearTimeout(syncTimer.current);
+    syncTimer.current = window.setTimeout(() => {
+      const posts = stateRef.current.posts.filter(
+        (x) => x.driveFileId && (x.status === 'scheduled' || x.status === 'publishing' || x.status === 'published')
+      );
+      if (!posts.length) return;
+      fetch('/api/queue/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workspaceId: stateRef.current.activeWorkspaceId, posts }),
+      }).catch(() => undefined);
+    }, 3000);
+  }, [state.posts]);
+
+  const pulledRef = useRef(false);
+  useEffect(() => {
+    if (pulledRef.current) return;
+    pulledRef.current = true;
+    const ws = stateRef.current.activeWorkspaceId;
+    fetch(`/api/queue/list?workspaceId=${encodeURIComponent(ws)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const remote: QueuedPost[] = Array.isArray(data?.posts) ? data.posts : [];
+        if (!remote.length) return;
+        setState((prev) => {
+          const byId = new Map(prev.posts.map((x) => [x.id, x]));
+          let changed = false;
+          const merged = prev.posts.map((local) => {
+            const r = remote.find((x) => x.id === local.id);
+            // Remote already attempted/published wins: prevents duplicates
+            // when the same queue was opened on another device.
+            if (r && (r.publishAttemptedAt || r.status === 'published') && !local.publishAttemptedAt) {
+              changed = true;
+              return { ...local, status: r.status, publishAttemptedAt: r.publishAttemptedAt, publishedUrl: r.publishedUrl };
+            }
+            return local;
+          });
+          for (const r of remote) {
+            if (!byId.has(r.id) && r.status === 'scheduled' && r.driveFileId) {
+              changed = true;
+              merged.push({ ...r, platforms: [r.platform], packageKey: r.id, thumbnail: '' } as QueuedPost);
+            }
+          }
+          return changed ? { ...prev, posts: merged } : prev;
+        });
+      })
+      .catch(() => undefined);
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
