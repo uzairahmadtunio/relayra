@@ -100,6 +100,7 @@ export function AppShell({
   postsUsed,
   failedCount,
   attentionCount,
+  onPublishDuePost,
   children,
 }: {
   activeView: AppView;
@@ -121,6 +122,7 @@ export function AppShell({
   postsUsed: number;
   failedCount: number;
   attentionCount: number;
+  onPublishDuePost?: (postId: string) => void;
   children: React.ReactNode;
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -143,6 +145,35 @@ export function AppShell({
 
   const activeWorkspace =
     workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0];
+
+  // Scheduler checker: every 60s, publish due YouTube queue items that
+  // carry a Drive file. Ref-set + store claim prevent duplicates.
+  const postsRef = useRef(posts);
+  postsRef.current = posts;
+  const publishDueRef = useRef(onPublishDuePost);
+  publishDueRef.current = onPublishDuePost;
+  const attemptedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const check = () => {
+      const now = Date.now();
+      for (const post of postsRef.current) {
+        if (
+          post.status === 'scheduled' &&
+          post.platform === 'youtube' &&
+          post.driveFileId &&
+          !post.publishAttemptedAt &&
+          new Date(post.scheduledFor).getTime() <= now &&
+          !attemptedRef.current.has(post.id)
+        ) {
+          attemptedRef.current.add(post.id);
+          publishDueRef.current?.(post.id);
+        }
+      }
+    };
+    check();
+    const timer = window.setInterval(check, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {

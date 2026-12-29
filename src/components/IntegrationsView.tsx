@@ -25,22 +25,46 @@ export function IntegrationsView({
     channels?: { id: string; title: string }[];
     driveUser?: { displayName?: string | null; emailAddress?: string | null } | null;
   } | null>(null);
+  const [meta, setMeta] = useState<{
+    configured: boolean;
+    connected: boolean;
+    user?: { id: string; name: string | null } | null;
+    pages?: { id: string; name: string }[];
+    instagram?: { id: string; username: string | null; pageName: string }[];
+  } | null>(null);
 
   useEffect(() => {
     fetch('/api/auth/google/status')
       .then((r) => r.json())
       .then(setGoogle)
       .catch(() => setGoogle({ connected: false }));
+    fetch('/api/auth/meta/status')
+      .then((r) => r.json())
+      .then(setMeta)
+      .catch(() => setMeta({ configured: false, connected: false }));
     const params = new URLSearchParams(window.location.search);
     if (params.get('google') === 'connected') {
       onPushToast('Google connected', 'YouTube aur Drive asal account se jud gaye hain.', 'success');
     } else if (params.get('google') === 'error') {
       onPushToast('Google connect nahi hua', 'Dobara koshish karo.', 'error');
     }
+    if (params.get('meta') === 'connected') {
+      onPushToast('Meta connected', 'Facebook Pages aur Instagram asal account se jud gaye hain.', 'success');
+    } else if (params.get('meta') === 'error') {
+      onPushToast('Meta connect nahi hua', 'Dobara koshish karo.', 'error');
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const isGoogleItem = (id: string) => id === 'youtube' || id === 'google-drive';
+  const isMetaItem = (id: string) => id === 'facebook' || id === 'instagram';
+  const metaConnected = Boolean(meta?.connected);
+  const metaHandle = (id: string) =>
+    id === 'facebook'
+      ? meta?.pages?.[0]?.name || meta?.user?.name || ''
+      : meta?.instagram?.[0]?.username
+        ? `@${meta.instagram[0].username}`
+        : meta?.instagram?.[0]?.pageName || '';
   const googleConnected = Boolean(google?.connected);
   const realHandle = (id: string) =>
     id === 'youtube'
@@ -75,21 +99,29 @@ export function IntegrationsView({
           const isTikTokPending = item.status === 'approval_pending';
           const realGoogle = isGoogleItem(item.id) && googleConnected;
           const googlePending = isGoogleItem(item.id) && google !== null && !googleConnected;
-          const shownStatus = realGoogle
+          const realMeta = isMetaItem(item.id) && metaConnected && Boolean(metaHandle(item.id));
+          const metaPending = isMetaItem(item.id) && meta !== null && !realMeta;
+          const shownStatus = realGoogle || realMeta
             ? 'connected'
-            : googlePending
+            : googlePending || metaPending
               ? 'setup_pending'
               : item.status;
-          const shownLabel = realGoogle
+          const shownLabel = realGoogle || realMeta
             ? 'Connected'
-            : googlePending
+            : googlePending || metaPending
               ? 'Setup Baqi'
               : item.statusLabel;
           const shownHandle = realGoogle
             ? realHandle(item.id)
-            : googlePending
-              ? 'Abhi connect nahi hua'
-              : item.accountHandle;
+            : realMeta
+              ? metaHandle(item.id)
+              : googlePending
+                ? 'Abhi connect nahi hua'
+                : metaPending
+                  ? meta?.configured
+                    ? 'Abhi connect nahi hua'
+                    : 'Meta app setup baqi hai'
+                  : item.accountHandle;
 
           return (
             <article key={item.id} className="card-surface p-6 flex flex-col justify-between gap-5">
@@ -127,7 +159,30 @@ export function IntegrationsView({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {googlePending ? (
+                  {metaPending && meta?.configured ? (
+                    <a
+                      href="/api/auth/meta/start"
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      Connect {item.name}
+                    </a>
+                  ) : metaPending ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPushToast(
+                          'Meta app setup baqi hai',
+                          'META_APP_ID aur META_APP_SECRET dalne ke baad Connect chalega.',
+                          'info'
+                        )
+                      }
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-xs font-semibold text-[#0A1128] transition-colors min-h-[42px]"
+                    >
+                      <Clock className="w-3.5 h-3.5" />
+                      Setup Baqi
+                    </button>
+                  ) : googlePending ? (
                     <a
                       href="/api/auth/google/start"
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
@@ -227,7 +282,16 @@ export function IntegrationsView({
                   <button
                     type="button"
                     onClick={async () => {
-                      if (isGoogleItem(managing.id) && googleConnected) {
+                      if (isMetaItem(managing.id) && metaConnected) {
+                        await fetch('/api/auth/meta/disconnect', { method: 'POST' }).catch(
+                          () => null
+                        );
+                        setMeta({ configured: true, connected: false });
+                        onPushToast('Meta disconnect ho gaya', undefined, 'info');
+                      } else if (isMetaItem(managing.id) && meta?.configured) {
+                        window.location.href = '/api/auth/meta/start';
+                        return;
+                      } else if (isGoogleItem(managing.id) && googleConnected) {
                         await fetch('/api/auth/google/disconnect', { method: 'POST' }).catch(
                           () => null
                         );

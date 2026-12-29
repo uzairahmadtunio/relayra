@@ -45,6 +45,7 @@ export function AutomationView({
   onFixPackage,
   onRejectPackage,
   onSetPackageStatus,
+  onScheduleDriveSet,
 }: {
   projects: Project[];
   automation: AutomationConfig;
@@ -65,6 +66,14 @@ export function AutomationView({
   ) => void;
   onRejectPackage: (pkgId: string, reason: string) => void;
   onSetPackageStatus: (pkgId: string, status: InboxPackageStatus) => void;
+  onScheduleDriveSet?: (payload: {
+    projectId: string;
+    videoNumber: number;
+    driveFileId: string;
+    coverFileId?: string;
+    title: string;
+    caption: string;
+  }) => void;
 }) {
   const [sectionTab, setSectionTab] = useState<'inbox' | 'rules'>('inbox');
   const [filter, setFilter] = useState<InboxFilter>('all');
@@ -430,7 +439,7 @@ export function AutomationView({
         </div>
       </div>
 
-      <DrivePicker />
+      <DrivePicker projects={projects} onScheduleDriveSet={onScheduleDriveSet} />
 
       {/* Smart Content Inbox + Recent Detections */}
       <div className="grid lg:grid-cols-12 gap-6 items-start">

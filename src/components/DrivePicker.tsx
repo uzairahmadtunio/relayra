@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileText, Film, Folder, Image as ImageIcon, Loader2, RefreshCw, Upload } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CheckCircle2, FileText, Film, Folder, Image as ImageIcon, Loader2, RefreshCw, Upload } from 'lucide-react';
+import type { Project } from '../types';
 
 type DriveFolder = { id: string; name: string };
 type ScanSet = {
@@ -16,7 +17,22 @@ type ScanResult = {
   counts: { totalFiles: number; sets: number; complete: number; incomplete: number; ambiguous: number; unnumbered: number };
 };
 
-export function DrivePicker() {
+export function DrivePicker({
+  projects = [],
+  onScheduleDriveSet,
+}: {
+  projects?: Project[];
+  onScheduleDriveSet?: (payload: {
+    projectId: string;
+    videoNumber: number;
+    driveFileId: string;
+    coverFileId?: string;
+    title: string;
+    caption: string;
+  }) => void;
+}) {
+  const youtubeProjects = projects.filter((p) => p.platforms.includes('youtube'));
+  const [projectId, setProjectId] = useState('');
   const [state, setState] = useState<'loading' | 'not-connected' | 'ready' | 'error'>('loading');
   const [folders, setFolders] = useState<DriveFolder[]>([]);
   const [folderId, setFolderId] = useState('');
@@ -90,6 +106,10 @@ export function DrivePicker() {
         {state === 'ready' && (
           <>
             <div className="flex flex-col sm:flex-row gap-3">
+              <select value={projectId || youtubeProjects[0]?.id || ''} onChange={(e) => setProjectId(e.target.value)} className="sm:w-52 min-h-[42px] rounded-lg border border-[#E6EBF1] px-3 text-sm text-[#0A1128] bg-white" aria-label="Project chunein">
+                {youtubeProjects.length === 0 && <option value="">YouTube project nahi hai</option>}
+                {youtubeProjects.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.postingTimes.join(' · ')})</option>)}
+              </select>
               <select value={folderId} onChange={(e) => setFolderId(e.target.value)} className="flex-1 min-h-[42px] rounded-lg border border-[#E6EBF1] px-3 text-sm text-[#0A1128] bg-white" aria-label="Drive folder chunein">
                 <option value="">Folder chunein ({folders.length} folders)</option>
                 {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
@@ -120,6 +140,16 @@ export function DrivePicker() {
                       {set.complete
                         ? <span className="text-[11px] font-semibold text-[#0F9D68] bg-[#E8F9F2] px-2 py-0.5 rounded-md inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Ready</span>
                         : <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md">Incomplete</span>}
+                      <button type="button" disabled={!set.video || !onScheduleDriveSet || youtubeProjects.length === 0} onClick={() => {
+                        const pid = projectId || youtubeProjects[0]?.id;
+                        if (!pid || !set.video || !onScheduleDriveSet) return;
+                        const title = (set.captionText || '').split('\n')[0].trim() || set.video.name.replace(/\.[^.]+$/, '');
+                        onScheduleDriveSet({ projectId: pid, videoNumber: set.number, driveFileId: set.video.id, coverFileId: set.cover?.id, title, caption: set.captionText || '' });
+                        setMessage(`Set ${String(set.number).padStart(3, '0')} aglay project slot par schedule ho gaya. Queue mein dekhein.`);
+                      }} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#16C784] text-[#0F9D68] hover:bg-[#E8F9F2] text-[11px] font-semibold disabled:opacity-40">
+                        <CalendarClock className="w-3.5 h-3.5" />
+                        Schedule
+                      </button>
                       <button type="button" disabled={!set.video || publishing !== null} onClick={() => publish(set)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16C784] hover:bg-[#0F9D68] text-white text-[11px] font-semibold disabled:opacity-40">
                         {publishing === set.number ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                         YouTube
