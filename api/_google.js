@@ -15,6 +15,10 @@ export const SCOPES = [
 
 export const TOKEN_COOKIE = 'relayra_google';
 export const STATE_COOKIE = 'relayra_oauth_state';
+export const MODE_COOKIE = 'relayra_oauth_mode';
+export const SESSION_COOKIE = 'relayra_session';
+// Sign-in only: identity scopes, no Drive/YouTube access requested.
+export const AUTH_SCOPES = ['openid', 'email', 'profile'];
 
 function key() {
   const secret = process.env.GOOGLE_CLIENT_SECRET || '';
