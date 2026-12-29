@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AutomationConfig,
   BillingState,
@@ -151,6 +151,8 @@ function loadState(): RelayraState {
 export function useRelayraStore() {
   const [state, setState] = useState<RelayraState>(() => loadState());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     try {
@@ -1541,9 +1543,205 @@ export function useRelayraStore() {
     pushToast('Demo workspace restored', 'All seed projects, inbox packages, and 14-day queue regenerated.', 'info');
   }, [pushToast]);
 
+  // --- Scheduler: Drive set -> queue at next project slot (YouTube) ---
+  const scheduleDriveSet = useCallback(
+    (payload: {
+      projectId: string;
+      videoNumber: number;
+      driveFileId: string;
+      coverFileId?: string;
+      title: string;
+      caption: string;
+    }) => {
+      const prev = stateRef.current;
+      const project = prev.projects.find((p) => p.id === payload.projectId);
+      if (!project) {
+        pushToast('Project nahi mila', 'Pehle project chunein.', 'error');
+        return;
+      }
+      const duplicate = prev.posts.some(
+        (p) =>
+          p.driveFileId === payload.driveFileId &&
+          p.platform === 'youtube' &&
+          (p.status === 'scheduled' ||
+            p.status === 'publishing' ||
+            p.status === 'published')
+      );
+      if (duplicate) {
+        pushToast(
+          'Duplicate roka gaya',
+          'Ye video pehle hi YouTube queue mein hai ya publish ho chuki hai.',
+          'warning'
+        );
+        return;
+      }
+      const times = project.postingTimes.length ? project.postingTimes : ['20:00'];
+      const occupied = new Set(
+        prev.posts
+          .filter(
+            (p) =>
+              p.projectId === project.id &&
+              p.platform === 'youtube' &&
+              p.status === 'scheduled'
+          )
+          .map((p) => p.scheduledFor)
+      );
+      let slot: Date | null = null;
+      let slotTime = times[0];
+      for (let day = 0; day < 30 && !slot; day++) {
+        for (const t of [...times].sort()) {
+          const [hh, mm] = t.split(':').map(Number);
+          const dt = new Date();
+          dt.setDate(dt.getDate() + day);
+          dt.setHours(hh || 0, mm || 0, 0, 0);
+          if (dt.getTime() > Date.now() + 60_000 && !occupied.has(dt.toISOString())) {
+            slot = dt;
+            slotTime = t;
+            break;
+          }
+        }
+      }
+      if (!slot) {
+        pushToast('Slot nahi mila', 'Aglay 30 din ke slots bharay hue hain.', 'error');
+        return;
+      }
+      const code = formatAssetCode(payload.videoNumber, project.paddingDigits || 3);
+      const post: QueuedPost = {
+        id: `post-drive-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        packageKey: buildPackageKey(project.id, code),
+        projectId: project.id,
+        projectName: project.name,
+        videoNumber: payload.videoNumber,
+        assetCode: code,
+        title: payload.title,
+        caption: payload.caption,
+        platform: 'youtube',
+        platforms: ['youtube'],
+        scheduledFor: slot.toISOString(),
+        dateKey: formatDateKey(slot),
+        timeSlot: slotTime,
+        status: 'scheduled',
+        thumbnail: project.thumbnail,
+        source: 'drive-scheduled',
+        driveFileId: payload.driveFileId,
+        coverFileId: payload.coverFileId,
+      };
+      setState((s) => ({
+        ...s,
+        posts: [...s.posts, post].sort((a, b) =>
+          a.scheduledFor.localeCompare(b.scheduledFor)
+        ),
+        notificationItems: [
+          makeNotif(
+            `${project.name} #${code} scheduled`,
+            `YouTube par ${formatDateKey(slot)} ${slotTime} par publish hoga.`,
+            'info'
+          ),
+          ...s.notificationItems,
+        ].slice(0, 30),
+        lastUpdated: new Date().toISOString(),
+      }));
+      pushToast(
+        `Scheduled: ${project.name} #${code}`,
+        `YouTube · ${formatDateKey(slot)} · ${slotTime}`
+      );
+    },
+    [pushToast]
+  );
+
+  // --- Scheduler: publish a due queue item (called by AppShell checker) ---
+  const publishDuePost = useCallback(
+    async (postId: string) => {
+      const target = stateRef.current.posts.find((p) => p.id === postId);
+      if (
+        !target ||
+        target.status !== 'scheduled' ||
+        target.platform !== 'youtube' ||
+        !target.driveFileId ||
+        target.publishAttemptedAt
+      ) {
+        return;
+      }
+      // Claim first (duplicate prevention): publishing + attempted stamp.
+      const attemptedAt = new Date().toISOString();
+      setState((s) => ({
+        ...s,
+        posts: s.posts.map((p) =>
+          p.id === postId && p.status === 'scheduled' && !p.publishAttemptedAt
+            ? { ...p, status: 'publishing' as const, publishAttemptedAt: attemptedAt }
+            : p
+        ),
+      }));
+      try {
+        const r = await fetch('/api/youtube/publish', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            driveFileId: target.driveFileId,
+            coverFileId: target.coverFileId,
+            title: target.title,
+            description: target.caption || '',
+            privacyStatus: 'public',
+          }),
+        });
+        const data = await r.json().catch(() => null);
+        if (!r.ok) throw new Error(data?.message || `Publish fail (${r.status})`);
+        setState((s) => ({
+          ...s,
+          posts: s.posts.map((p) =>
+            p.id === postId
+              ? {
+                  ...p,
+                  status: 'published' as const,
+                  publishedUrl: data?.url || undefined,
+                  errorMessage: undefined,
+                }
+              : p
+          ),
+          notificationItems: [
+            makeNotif(
+              `Published: ${target.projectName} #${target.assetCode}`,
+              data?.url || 'YouTube par publish ho gaya.',
+              'success'
+            ),
+            ...s.notificationItems,
+          ].slice(0, 30),
+          lastUpdated: new Date().toISOString(),
+        }));
+        pushToast(
+          `Published: ${target.projectName} #${target.assetCode}`,
+          data?.url || 'YouTube par live hai.'
+        );
+      } catch (e: any) {
+        const message = e?.message || 'Publish fail ho gaya.';
+        setState((s) => ({
+          ...s,
+          posts: s.posts.map((p) =>
+            p.id === postId
+              ? { ...p, status: 'failed' as const, errorMessage: message }
+              : p
+          ),
+          notificationItems: [
+            makeNotif(
+              `Publish fail: ${target.projectName} #${target.assetCode}`,
+              message,
+              'warning'
+            ),
+            ...s.notificationItems,
+          ].slice(0, 30),
+          lastUpdated: new Date().toISOString(),
+        }));
+        pushToast(`Publish fail: #${target.assetCode}`, message, 'error');
+      }
+    },
+    [pushToast]
+  );
+
   return {
     state,
     toasts,
+    scheduleDriveSet,
+    publishDuePost,
     dismissToast,
     pushToast,
     toggleProjectActive,
