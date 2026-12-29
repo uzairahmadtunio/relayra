@@ -107,6 +107,23 @@ export function sendJson(res, status, obj) {
   res.status(status).json(obj);
 }
 
+// Google Drive file/folder IDs: URL-safe base64-ish, no slashes or quotes.
+// Anything else is rejected before it reaches a Drive query or URL path.
+const DRIVE_ID_RE = /^[A-Za-z0-9_-]{10,128}$/;
+export function isDriveId(value) {
+  return typeof value === 'string' && DRIVE_ID_RE.test(value);
+}
+
+// Error messages returned to the client must never carry tokens or secrets.
+// Strip bearer tokens / long opaque strings and cap the length.
+export function safeMessage(message, fallback) {
+  const text = typeof message === 'string' && message.trim() ? message : fallback;
+  return String(text)
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [redacted]')
+    .replace(/\b[A-Za-z0-9_-]{40,}\b/g, '[redacted]')
+    .slice(0, 300);
+}
+
 export function notConnected(res) {
   sendJson(res, 401, {
     error: 'not_connected',
@@ -133,7 +150,7 @@ export async function driveList(accessToken, q, fields = 'files(id,name,mimeType
       const body = await r.json().catch(() => null);
       throw {
         status: r.status,
-        message: body?.error?.message || `Drive list failed (${r.status})`,
+        message: safeMessage(body?.error?.message, `Drive list failed (${r.status})`),
       };
     }
     const body = await r.json();
