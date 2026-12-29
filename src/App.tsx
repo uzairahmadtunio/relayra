@@ -63,6 +63,8 @@ export default function App() {
     signOutUser,
     completeOnboarding,
     resetDemoData,
+    scheduleDriveSet,
+    publishDuePost,
   } = useRelayraStore();
 
   const [view, setView] = useState<AppView>('dashboard');
@@ -196,6 +198,7 @@ export default function App() {
         postsUsed={postsUsed}
         failedCount={failedCount}
         attentionCount={attentionCount}
+        onPublishDuePost={publishDuePost}
       >
         {viewLoading ? (
           <ViewSkeleton />
@@ -313,6 +316,7 @@ export default function App() {
                 onRejectPackage={rejectInboxPackage}
                 onFixPackage={fixInboxPackage}
                 onSetPackageStatus={setInboxPackageStatus}
+                onScheduleDriveSet={scheduleDriveSet}
               />
             )}
 

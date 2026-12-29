@@ -82,7 +82,11 @@ export interface QueuedPost {
   timeSlot: string;
   status: PostStatus;
   thumbnail: string;
-  source: 'drive-auto' | 'inbox-approved' | 'manual';
+  source: 'drive-auto' | 'inbox-approved' | 'manual' | 'drive-scheduled';
+  driveFileId?: string;
+  coverFileId?: string;
+  publishAttemptedAt?: string;
+  publishedUrl?: string;
   errorMessage?: string;
   views?: number;
   engagement?: number;
