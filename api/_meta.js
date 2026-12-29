@@ -2,9 +2,9 @@
 // Tokens live only in an AES-256-GCM encrypted httpOnly cookie.
 // Never log tokens or secrets.
 import crypto from 'node:crypto';
-import { parseCookies, cookieHeader, sendJson } from './_google.js';
+import { parseCookies, cookieHeader, sendJson, requireSameOrigin } from './_google.js';
 
-export { parseCookies, cookieHeader, sendJson };
+export { parseCookies, cookieHeader, sendJson, requireSameOrigin };
 
 export const META_REDIRECT_URI =
   'https://relayra-kappa.vercel.app/api/auth/meta/callback';
@@ -25,7 +25,8 @@ export function metaConfigured() {
 
 function key() {
   const secret =
-    process.env.META_APP_SECRET || process.env.GOOGLE_CLIENT_SECRET || '';
+    process.env.META_APP_SECRET || '';
+  if (!secret) throw new Error('META_APP_SECRET not configured');
   return crypto.createHash('sha256').update(secret).digest();
 }
 
@@ -40,6 +41,7 @@ export function encryptMeta(obj) {
 }
 
 export function decryptMeta(value) {
+  if (!process.env.META_APP_SECRET) return null;
   try {
     const buf = Buffer.from(value, 'base64url');
     const decipher = crypto.createDecipheriv(

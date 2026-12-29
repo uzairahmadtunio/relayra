@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { TIKTOK_REDIRECT_URI, TIKTOK_SCOPES, TIKTOK_STATE_COOKIE, cookieHeader, tiktokConfigured, tiktokNotConfigured, TIKTOK_API, TIKTOK_TOKEN_COOKIE, encryptTikTok, parseCookies, tiktokTokenRequest, readTikTokCookie, sendJson } from './_tiktok.js';
+import { TIKTOK_REDIRECT_URI, TIKTOK_SCOPES, TIKTOK_STATE_COOKIE, cookieHeader, tiktokConfigured, tiktokNotConfigured, TIKTOK_API, TIKTOK_TOKEN_COOKIE, encryptTikTok, parseCookies, tiktokTokenRequest, readTikTokCookie, sendJson, requireSameOrigin } from './_tiktok.js';
 
 // --- api/auth/tiktok/start.js ---
 export function start(req, res) {
@@ -119,6 +119,7 @@ export function disconnect(req, res) {
     sendJson(res, 405, { error: 'method', message: 'Sirf POST.' });
     return;
   }
+  if (!requireSameOrigin(req, res)) return;
   res.setHeader('Set-Cookie', cookieHeader(TIKTOK_TOKEN_COOKIE, '', 0));
   sendJson(res, 200, { connected: false });
 }

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { REDIRECT_URI, SCOPES, STATE_COOKIE, cookieHeader, TOKEN_COOKIE, encrypt, parseCookies, decrypt } from './_google.js';
+import { REDIRECT_URI, SCOPES, STATE_COOKIE, cookieHeader, TOKEN_COOKIE, encrypt, parseCookies, decrypt, requireSameOrigin } from './_google.js';
 
 // --- api/auth/google/start.js ---
 export function start(req, res) {
@@ -124,6 +124,7 @@ export function disconnect(req, res) {
     res.status(405).json({ error: 'method', message: 'Sirf POST.' });
     return;
   }
+  if (!requireSameOrigin(req, res)) return;
   res.setHeader('Set-Cookie', cookieHeader(TOKEN_COOKIE, '', 0));
   res.status(200).json({ connected: false });
 }

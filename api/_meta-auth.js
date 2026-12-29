@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { META_REDIRECT_URI, META_SCOPES, META_STATE_COOKIE, cookieHeader, metaConfigured, sendJson, GRAPH, META_TOKEN_COOKIE, encryptMeta, parseCookies, readMetaCookie } from './_meta.js';
+import { META_REDIRECT_URI, META_SCOPES, META_STATE_COOKIE, cookieHeader, metaConfigured, sendJson, GRAPH, META_TOKEN_COOKIE, encryptMeta, parseCookies, readMetaCookie, requireSameOrigin } from './_meta.js';
 
 // --- api/auth/meta/start.js ---
 export function start(req, res) {
@@ -153,6 +153,7 @@ export function disconnect(req, res) {
     sendJson(res, 405, { error: 'method', message: 'Sirf POST.' });
     return;
   }
+  if (!requireSameOrigin(req, res)) return;
   res.setHeader('Set-Cookie', cookieHeader(META_TOKEN_COOKIE, '', 0));
   sendJson(res, 200, { connected: false });
 }

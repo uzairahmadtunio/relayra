@@ -7,9 +7,9 @@
 // TikTok's Content Posting API audit is required before posts can be public;
 // an unaudited app can only post privately to a handful of test users.
 import crypto from 'node:crypto';
-import { parseCookies, cookieHeader, sendJson, safeMessage } from './_google.js';
+import { parseCookies, cookieHeader, sendJson, safeMessage, requireSameOrigin } from './_google.js';
 
-export { parseCookies, cookieHeader, sendJson, safeMessage };
+export { parseCookies, cookieHeader, sendJson, safeMessage, requireSameOrigin };
 
 export const TIKTOK_REDIRECT_URI =
   'https://relayra-kappa.vercel.app/api/auth/tiktok/callback';
@@ -24,7 +24,8 @@ export function tiktokConfigured() {
 
 function key() {
   const secret =
-    process.env.TIKTOK_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || '';
+    process.env.TIKTOK_CLIENT_SECRET || '';
+  if (!secret) throw new Error('TIKTOK_CLIENT_SECRET not configured');
   return crypto.createHash('sha256').update(secret).digest();
 }
 
@@ -39,6 +40,7 @@ export function encryptTikTok(obj) {
 }
 
 export function decryptTikTok(value) {
+  if (!process.env.TIKTOK_CLIENT_SECRET) return null;
   try {
     const buf = Buffer.from(value, 'base64url');
     const decipher = crypto.createDecipheriv(

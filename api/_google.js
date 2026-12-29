@@ -18,7 +18,20 @@ export const STATE_COOKIE = 'relayra_oauth_state';
 
 function key() {
   const secret = process.env.GOOGLE_CLIENT_SECRET || '';
+  if (!secret) throw new Error('GOOGLE_CLIENT_SECRET not configured');
   return crypto.createHash('sha256').update(secret).digest();
+}
+
+// CSRF defence for cookie-authenticated POSTs: SameSite=Lax already blocks
+// cross-site POST cookies in modern browsers; this Origin check is the
+// second layer. Missing Origin (non-browser client) is rejected too.
+export function requireSameOrigin(req, res) {
+  const origin = req.headers.origin || '';
+  const host = req.headers.host || '';
+  let ok = false;
+  try { ok = Boolean(origin && host && new URL(origin).host === host); } catch { ok = false; }
+  if (!ok) sendJson(res, 403, { error: 'bad_origin', message: 'Request origin match nahi hua.' });
+  return ok;
 }
 
 export function encrypt(obj) {
@@ -33,6 +46,7 @@ export function encrypt(obj) {
 }
 
 export function decrypt(value) {
+  if (!process.env.GOOGLE_CLIENT_SECRET) return null;
   try {
     const buf = Buffer.from(value, 'base64url');
     const iv = buf.subarray(0, 12);
@@ -156,6 +170,6 @@ export async function driveList(accessToken, q, fields = 'files(id,name,mimeType
     const body = await r.json();
     files.push(...(body.files || []));
     pageToken = body.nextPageToken || '';
-  } while (pageToken);
+  } while (pageToken && files.length < 20000);
   return files;
 }
