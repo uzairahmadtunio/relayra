@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Data Deletion — RELAYRA</title>
+    <meta name="description" content="How to disconnect connected accounts and request deletion of your RELAYRA account and data." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #F5F7FA; color: #101828; line-height: 1.65; }
+      header { background: #0A1128; color: #fff; padding: 20px 24px; }
+      .wrap { max-width: 820px; margin: 0 auto; padding: 0 24px; }
+      .logo { font-family: Manrope, sans-serif; font-weight: 800; letter-spacing: .18em; font-size: 20px; }
+      .logo span { color: #16C784; }
+      .tagline { color: #C7D0DE; font-size: 13px; margin-top: 2px; }
+      main { padding: 40px 0 56px; }
+      .card { background: #fff; border: 1px solid #E5E7EB; border-radius: 12px; padding: 36px; }
+      h1 { font-family: Manrope, sans-serif; font-size: 30px; margin: 0 0 6px; }
+      .updated { color: #667085; font-size: 13px; margin-bottom: 28px; }
+      h2 { font-family: Manrope, sans-serif; font-size: 19px; margin: 30px 0 8px; }
+      p, li { font-size: 15px; color: #344054; }
+      ul, ol { padding-left: 20px; }
+      a { color: #0F9D68; font-weight: 600; }
+      .note { background: #F5F7FA; border: 1px solid #E5E7EB; border-radius: 9px; padding: 16px 18px; }
+      footer { border-top: 1px solid #E5E7EB; padding: 24px 0 40px; font-size: 13px; color: #667085; }
+      footer nav { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 10px; }
+      footer a { color: #344054; text-decoration: none; }
+      footer a:hover { color: #0F9D68; }
+      @media (max-width: 560px) { .card { padding: 24px 20px; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="logo">RELAYRA<span>.</span></div>
+        <div class="tagline">One workspace. Every channel.</div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="card">
+        <h1>Data Deletion</h1>
+        <p class="updated">Last updated: 29 December 2026</p>
+
+        <p>
+          You control the accounts you connect to RELAYRA and the data stored in your workspace.
+          This page explains how to remove connected-account access immediately, and how to request
+          full deletion of your RELAYRA account and data.
+        </p>
+
+        <h2>1. Disconnect a connected account (immediate)</h2>
+        <ol>
+          <li>Sign in to RELAYRA and open the <strong>Integrations</strong> screen.</li>
+          <li>Choose <strong>Manage</strong> on the Google, YouTube, Drive, Facebook, or Instagram connection.</li>
+          <li>Select <strong>Disconnect Account</strong>.</li>
+        </ol>
+        <p>
+          Disconnecting immediately deletes the encrypted OAuth tokens RELAYRA holds for that
+          account. RELAYRA can no longer read your Drive folders, see your channels or Pages, or
+          publish on your behalf until you reconnect.
+        </p>
+        <p>
+          You can also revoke access from the platform side: in your
+          <a href="https://myaccount.google.com/permissions" rel="noopener">Google Account permissions</a>
+          or in Facebook Settings under Apps and Websites. Revoking there invalidates RELAYRA's
+          tokens immediately.
+        </p>
+
+        <h2>2. Delete your RELAYRA account and data</h2>
+        <p>
+          To delete your RELAYRA account — including your workspace, projects, queues, schedules,
+          connected-account records, and stored tokens — email us from the address associated with
+          your account:
+        </p>
+        <p class="note">
+          <strong><a href="mailto:support@relayra.app?subject=RELAYRA%20account%20and%20data%20deletion%20request">support@relayra.app</a></strong><br />
+          Subject: "RELAYRA account and data deletion request"<br />
+          Please include the email address of your RELAYRA account so we can verify ownership.
+          (Our permanent domain is being finalised; this address is our published contact for
+          deletion requests.)
+        </p>
+        <ul>
+          <li>We confirm receipt and verify that the request comes from the account owner.</li>
+          <li>Deletion is completed within <strong>30 days</strong> of verification, and usually much sooner.</li>
+          <li>We email you confirmation when deletion is complete.</li>
+        </ul>
+
+        <h2>3. What is deleted</h2>
+        <ul>
+          <li>Your RELAYRA account profile and workspace data (projects, content packages, queues, schedules, settings).</li>
+          <li>All stored OAuth tokens for connected Google and Meta accounts.</li>
+          <li>Operational records tied to your account, except where retention is required by law.</li>
+        </ul>
+        <p>
+          Content already published to YouTube, Facebook, or Instagram stays on those platforms —
+          deleting RELAYRA data does not remove posts from your channels. To remove published
+          content, delete it in the platform's own tools. Files in your Google Drive are never
+          deleted by RELAYRA.
+        </p>
+
+        <h2>4. Questions</h2>
+        <p>
+          For anything related to your data, contact
+          <a href="mailto:support@relayra.app">support@relayra.app</a>. See also our
+          <a href="/privacy">Privacy Policy</a>.
+        </p>
+      </div>
+    </main>
+    <footer>
+      <div class="wrap">
+        <nav>
+          <a href="/">Home</a>
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Service</a>
+          <a href="/data-deletion">Data Deletion</a>
+        </nav>
+        <p>© 2026 RELAYRA. Prepare once. Manage centrally. Publish everywhere.</p>
+      </div>
+    </footer>
+  </body>
+</html>
