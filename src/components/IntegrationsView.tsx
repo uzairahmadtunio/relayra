@@ -101,27 +101,38 @@ export function IntegrationsView({
           const googlePending = isGoogleItem(item.id) && google !== null && !googleConnected;
           const realMeta = isMetaItem(item.id) && metaConnected && Boolean(metaHandle(item.id));
           const metaPending = isMetaItem(item.id) && meta !== null && !realMeta;
-          const shownStatus = realGoogle || realMeta
-            ? 'connected'
-            : googlePending || metaPending
-              ? 'setup_pending'
-              : item.status;
-          const shownLabel = realGoogle || realMeta
-            ? 'Connected'
-            : googlePending || metaPending
-              ? 'Setup Baqi'
-              : item.statusLabel;
-          const shownHandle = realGoogle
-            ? realHandle(item.id)
-            : realMeta
-              ? metaHandle(item.id)
-              : googlePending
-                ? 'Abhi connect nahi hua'
-                : metaPending
-                  ? meta?.configured
-                    ? 'Abhi connect nahi hua'
-                    : 'Meta app setup baqi hai'
-                  : item.accountHandle;
+          // While the real status request is in flight, never flash the seed/demo
+          // "Connected" placeholder — show a neutral loading skeleton instead.
+          const statusLoading =
+            (isGoogleItem(item.id) && google === null) ||
+            (isMetaItem(item.id) && meta === null);
+          const shownStatus = statusLoading
+            ? 'setup_pending'
+            : realGoogle || realMeta
+              ? 'connected'
+              : googlePending || metaPending
+                ? 'setup_pending'
+                : item.status;
+          const shownLabel = statusLoading
+            ? 'Checking…'
+            : realGoogle || realMeta
+              ? 'Connected'
+              : googlePending || metaPending
+                ? 'Setup Baqi'
+                : item.statusLabel;
+          const shownHandle = statusLoading
+            ? ''
+            : realGoogle
+              ? realHandle(item.id)
+              : realMeta
+                ? metaHandle(item.id)
+                : googlePending
+                  ? 'Abhi connect nahi hua'
+                  : metaPending
+                    ? meta?.configured
+                      ? 'Abhi connect nahi hua'
+                      : 'Meta app setup baqi hai'
+                    : item.accountHandle;
 
           return (
             <article key={item.id} className="card-surface p-6 flex flex-col justify-between gap-5">
@@ -133,7 +144,7 @@ export function IntegrationsView({
                   <span
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold border whitespace-nowrap ${badgeStyle(
                       shownStatus
-                    )}`}
+                    )} ${statusLoading ? 'animate-pulse' : ''}`}
                   >
                     {isTikTokPending && <Clock className="w-3 h-3" />}
                     {shownLabel}
@@ -152,14 +163,26 @@ export function IntegrationsView({
 
               <div className="space-y-4 pt-4 border-t border-[#E6EBF1]">
                 <div className="flex items-center justify-between text-xs gap-2">
-                  <span className="text-[#64748B] truncate font-mono">{shownHandle}</span>
+                  {statusLoading ? (
+                    <span
+                      className="h-3.5 w-32 rounded bg-slate-200 animate-pulse"
+                      aria-label="Connection status load ho raha hai"
+                    />
+                  ) : (
+                    <span className="text-[#64748B] truncate font-mono">{shownHandle}</span>
+                  )}
                   <span className="text-[#64748B] tabular-nums shrink-0">
                     {item.linkedProjects} {item.linkedProjects === 1 ? 'project' : 'projects'}
                   </span>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {metaPending && meta?.configured ? (
+                  {statusLoading ? (
+                    <div
+                      className="flex-1 h-[42px] rounded-lg bg-slate-100 border border-[#E6EBF1] animate-pulse"
+                      aria-hidden="true"
+                    />
+                  ) : metaPending && meta?.configured ? (
                     <a
                       href="/api/auth/meta/start"
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"

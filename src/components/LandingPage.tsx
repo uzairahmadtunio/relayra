@@ -360,6 +360,17 @@ export function LandingPage({
         <div className="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <RelayraLogo tone="light" />
           <p>Prepare once. Manage centrally. Publish everywhere.</p>
+          <nav className="flex items-center gap-5" aria-label="Legal">
+            <a href="/privacy" className="hover:text-white transition-colors">
+              Privacy Policy
+            </a>
+            <a href="/terms" className="hover:text-white transition-colors">
+              Terms of Service
+            </a>
+            <a href="/data-deletion" className="hover:text-white transition-colors">
+              Data Deletion
+            </a>
+          </nav>
           <p>© 2026 RELAYRA. All rights reserved.</p>
         </div>
       </footer>

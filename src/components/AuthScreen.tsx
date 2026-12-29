@@ -270,6 +270,18 @@ export function AuthScreen({
                 {mode === 'login' ? 'Create an account' : 'Sign in'}
               </button>
             </p>
+
+            <p className="mt-4 text-center text-[11px] text-[#94A3B8]">
+              By continuing you agree to our{' '}
+              <a href="/terms" className="underline underline-offset-2 hover:text-[#0F9D68]">
+                Terms of Service
+              </a>{' '}
+              and{' '}
+              <a href="/privacy" className="underline underline-offset-2 hover:text-[#0F9D68]">
+                Privacy Policy
+              </a>
+              .
+            </p>
           </div>
         </div>
       </div>
