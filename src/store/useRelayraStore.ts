@@ -1159,7 +1159,7 @@ export function useRelayraStore() {
           ...prev.activities,
         ].slice(0, 20),
       }));
-      pushToast(`Invitation sent to ${payload.email}`, `Added to team with Pending status (${payload.role}).`);
+      pushToast('Member added as Pending', `Email invites are not live yet — share RELAYRA with ${payload.email} manually.`);
     },
     [pushToast]
   );
@@ -1582,7 +1582,43 @@ export function useRelayraStore() {
     [pushToast]
   );
 
+  // Continue with Google: profile verified server-side (session cookie).
+  // Same email keeps saved workspace; a different account starts clean
+  // (owner template only for the owner, empty for everyone else).
+  const authenticateWithGoogle = useCallback(
+    (profile: { name: string; email: string; picture?: string }) => {
+      const email = profile.email.trim().toLowerCase();
+      if (!email) return;
+      const name = profile.name.trim() || email.split('@')[0];
+      setState((prev) => {
+        const sameAccount =
+          !prev.isDemo && prev.user.email.toLowerCase() === email && prev.projects !== undefined;
+        const base = sameAccount
+          ? prev
+          : email === OWNER_EMAIL
+            ? createOwnerTemplateState(name, email)
+            : createEmptyState(name, email);
+        return {
+          ...base,
+          user: {
+            ...base.user,
+            name,
+            email,
+            avatar: profile.picture || base.user.avatar,
+            isAuthenticated: true,
+            authProvider: 'google' as const,
+          },
+          lastUpdated: new Date().toISOString(),
+        };
+      });
+      pushToast(`Signed in as ${name}`, 'Welcome to RELAYRA.');
+    },
+    [pushToast]
+  );
+
   const signOutUser = useCallback(() => {
+    // Clear the server Google session too, so reload cannot auto-sign-in.
+    fetch('/api/auth/google/signout', { method: 'POST' }).catch(() => undefined);
     setState((prev) => ({
       ...prev,
       user: { ...prev.user, isAuthenticated: false },
@@ -1870,6 +1906,7 @@ export function useRelayraStore() {
     createWorkspace,
     renameWorkspace,
     authenticateLocalUser,
+    authenticateWithGoogle,
     signOutUser,
     completeOnboarding,
     resetDemoData,

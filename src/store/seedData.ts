@@ -143,54 +143,6 @@ export function buildPackageKey(projectId: string, assetCode: string): string {
   return `${projectId}:${assetCode.toUpperCase()}`;
 }
 
-const TITLE_BANKS: Record<string, string[]> = {
-  'proj-aestix': [
-    'Desk lighting architecture for deep creative work',
-    'Three color grading rules that elevate phone reels',
-    'Building a minimal monitor workflow in 20 minutes',
-    'Why acoustic balance changes video retention',
-    'Clean frame composition using negative space',
-    'Cable routing breakdown for studio desks',
-    'Typography scale cheatsheet for short-form covers',
-    'Shooting moody B-roll with one tungsten lamp',
-    'My Sunday batch-filming timeline in 4 blocks',
-    'Contrast ratios that make thumbnails stand out',
-    'How I structure 45-second visual storytelling',
-    'Inside my LUT organization system for agencies',
-  ],
-  'proj-showstopper': [
-    'Why founders fail their first studio interview',
-    'The 90-second hook breakdown from ep. 86',
-    'How great producers guide quiet guests',
-    'Micro-clips vs full episodes: real watch data',
-    'Lighting two-camera conversations in tight rooms',
-    'Audio compression settings every host needs',
-    'Turning one podcast into 18 vertical cuts',
-    'What actually drives YouTube Shorts replay rate',
-    'Structuring show notes for search discovery',
-    'Behind the edit: pacing high-tension stories',
-  ],
-  'proj-brandrise': [
-    'Why brand grids fail after the first 9 posts',
-    'Auditing visual consistency in 5 minutes',
-    'Positioning frameworks for boutique agencies',
-    'From raw footage to client-ready content kits',
-    'How to price retainer publishing packages',
-    'Writing captions that earn saves instead of likes',
-    'Editorial typography pairings for B2B reels',
-    'Building a repeatable creative brief template',
-    'When to pause posting and audit your message',
-    'Scaling content output without lowering craft',
-  ],
-  'proj-noor': [
-    'Morning reflections on patience and clarity',
-    'Quiet moments: lessons from classical architecture',
-    'Consistency in small daily deeds',
-    'Finding stillness in a hyper-connected week',
-    'Stories of generosity and community stewardship',
-    'Balancing ambition with gratitude',
-  ],
-};
 
 export function createSeedProjects(): Project[] {
   return [
@@ -262,10 +214,10 @@ export function createSeedProjects(): Project[] {
       description: 'Dignified daily reflections and architectural storytelling for YouTube and Facebook.',
       platforms: ['youtube', 'facebook'],
       totalSets: 105,
-      publishedSets: 32,
-      nextVideoNumber: 33,
+      publishedSets: 0,
+      nextVideoNumber: 1,
       paddingDigits: 3,
-      postingTimes: ['07:30', '19:00'],
+      postingTimes: ['07:00'],
       active: false,
       driveFolder: '/RELAYRA/Noor-e-Islam',
       driveSubfolders: { videos: 'Videos', covers: 'Covers', captions: 'Captions' },
@@ -281,7 +233,7 @@ export function createSeedProjects(): Project[] {
       slug: 'gta-6',
       description: 'Template project — connect the Drive folder and update set counts before activating.',
       platforms: ['youtube'],
-      totalSets: 30,
+      totalSets: 1,
       publishedSets: 0,
       nextVideoNumber: 1,
       paddingDigits: 3,
@@ -320,11 +272,6 @@ export function generateQueueForNext14Days(
 
     projects.forEach((project) => {
       if (!project.active || project.postingTimes.length === 0) return;
-      const titles = TITLE_BANKS[project.id] || [
-        `${project.name} scheduled release`,
-        `${project.name} behind-the-scenes cut`,
-        `${project.name} weekly spotlight`,
-      ];
 
       project.postingTimes.forEach((timeSlot, slotIdx) => {
         if (!isValidTime(timeSlot)) return;
@@ -337,7 +284,7 @@ export function generateQueueForNext14Days(
         if (slotDate.getTime() <= baseDate.getTime()) return;
         const assetCode = formatAssetCode(currentNum, project.paddingDigits);
         const packageKey = buildPackageKey(project.id, assetCode);
-        const titleText = titles[(currentNum + slotIdx) % titles.length];
+        const titleText = `${project.name} set ${assetCode}`; // real title comes from the caption file on Drive scan
 
         // Create one independent queue entry per platform
         project.platforms.forEach((platform) => {
@@ -1000,7 +947,7 @@ export function createOwnerTemplateState(name: string, email: string): RelayraSt
     user: { ...base.user, workspaceName: 'Relayra Creative Ops' },
     workspaces: createSeedWorkspaces(),
     projects,
-    posts: generateQueueForNext14Days(projects),
+    posts: [], // queue fills from real Drive scans/scheduling, never invented
     folders: projects.map((proj) => ({
       id: `fld-${proj.id}`,
       projectId: proj.id,
@@ -1014,30 +961,5 @@ export function createOwnerTemplateState(name: string, email: string): RelayraSt
   };
 }
 
-export const PUBLISHING_OVERVIEW_DATA = [
-  { day: 'Dec 16', scheduled: 6, published: 6 },
-  { day: 'Dec 18', scheduled: 7, published: 7 },
-  { day: 'Dec 20', scheduled: 5, published: 5 },
-  { day: 'Dec 22', scheduled: 8, published: 7 },
-  { day: 'Dec 24', scheduled: 7, published: 7 },
-  { day: 'Dec 26', scheduled: 9, published: 8 },
-  { day: 'Dec 28', scheduled: 8, published: 8 },
-];
 
-export const ANALYTICS_SERIES = [
-  { date: 'Dec 01', views: 48200, engagement: 3420, subscribers: 420 },
-  { date: 'Dec 05', views: 61500, engagement: 4680, subscribers: 610 },
-  { date: 'Dec 09', views: 54900, engagement: 4120, subscribers: 530 },
-  { date: 'Dec 13', views: 78300, engagement: 6150, subscribers: 890 },
-  { date: 'Dec 17', views: 89400, engagement: 7240, subscribers: 1040 },
-  { date: 'Dec 21', views: 102100, engagement: 8410, subscribers: 1290 },
-  { date: 'Dec 25', views: 94800, engagement: 7880, subscribers: 1120 },
-  { date: 'Dec 29', views: 124600, engagement: 10320, subscribers: 1580 },
-];
 
-export const PLATFORM_PERFORMANCE = [
-  { platform: 'YouTube', views: 312400, share: 48, delta: '+24.6%', color: '#EF4444' },
-  { platform: 'Instagram', views: 198200, share: 30, delta: '+18.2%', color: '#D946EF' },
-  { platform: 'TikTok', views: 118500, share: 18, delta: '+31.9%', color: '#0A1128' },
-  { platform: 'Facebook', views: 24700, share: 4, delta: '+6.1%', color: '#2563EB' },
-];
