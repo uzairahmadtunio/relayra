@@ -85,6 +85,8 @@ export interface QueuedPost {
   source: 'drive-auto' | 'inbox-approved' | 'manual' | 'drive-scheduled';
   driveFileId?: string;
   coverFileId?: string;
+  pageId?: string;
+  igId?: string;
   publishAttemptedAt?: string;
   publishedUrl?: string;
   errorMessage?: string;
