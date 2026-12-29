@@ -1649,6 +1649,9 @@ export function useRelayraStore() {
       caption: string;
       platform?: 'youtube' | 'facebook';
       pageId?: string;
+      connectionId?: string;
+      driveConnectionId?: string;
+      channelId?: string;
     }) => {
       const platform = payload.platform || 'youtube';
       const prev = stateRef.current;
@@ -1731,7 +1734,15 @@ export function useRelayraStore() {
         source: 'drive-scheduled',
         driveFileId: payload.driveFileId,
         coverFileId: payload.coverFileId,
-        pageId: payload.pageId,
+        pageId: payload.pageId || project.channelBindings?.facebook?.pageId,
+        connectionId:
+          payload.connectionId ||
+          (platform === 'facebook'
+            ? project.channelBindings?.facebook?.connectionId
+            : project.channelBindings?.youtube?.connectionId),
+        driveConnectionId:
+          payload.driveConnectionId || project.channelBindings?.drive?.connectionId,
+        channelId: payload.channelId || project.channelBindings?.youtube?.channelId,
       };
       setState((s) => ({
         ...s,
@@ -1796,6 +1807,8 @@ export function useRelayraStore() {
             body: JSON.stringify({
               platform: 'facebook',
               pageId,
+              connectionId: target.connectionId,
+              driveConnectionId: target.driveConnectionId,
               driveFileId: target.driveFileId,
               caption: target.caption || '',
               title: target.title,
@@ -1808,6 +1821,9 @@ export function useRelayraStore() {
             body: JSON.stringify({
               driveFileId: target.driveFileId,
               coverFileId: target.coverFileId,
+              connectionId: target.connectionId,
+              driveConnectionId: target.driveConnectionId,
+              channelId: target.channelId,
               title: target.title,
               description: target.caption || '',
               privacyStatus: 'public',
