@@ -82,9 +82,45 @@ export function cookieHeader(name, value, maxAgeSeconds) {
 // Returns { accessToken, data } or null when not connected / refresh failed.
 // Refreshes the access token when expired (or within 60s of expiry) and
 // rewrites the encrypted cookie so later calls stay valid.
-export async function getGoogleAuth(req, res) {
+// Multi-account: cookie holds a map of Google connections (one per Gmail).
+// connectionId picks the exact Gmail a project bound to; omitted = default
+// (most recently connected), preserving single-account behaviour.
+export function readGoogleConnections(req) {
+  // Lazy require-free inline normalise (avoids circular import with
+  // _connections.js, which imports parseCookies from here).
   const cookies = parseCookies(req);
   const data = cookies[TOKEN_COOKIE] ? decrypt(cookies[TOKEN_COOKIE]) : null;
+  if (!data || typeof data !== 'object') return { connections: {}, defaultConnectionId: null };
+  if (data.connections && typeof data.connections === 'object') {
+    const ids = Object.keys(data.connections);
+    return {
+      connections: data.connections,
+      defaultConnectionId:
+        data.defaultConnectionId && data.connections[data.defaultConnectionId]
+          ? data.defaultConnectionId
+          : ids[0] || null,
+    };
+  }
+  const accountId = String(data.accountId || data.email || 'default').toLowerCase();
+  const connectionId = data.connectionId || `google:${accountId}`;
+  return {
+    connections: {
+      [connectionId]: {
+        ...data, connectionId, provider: 'google', accountId,
+        accountLabel: data.accountLabel || data.email || accountId, label: data.label || '',
+      },
+    },
+    defaultConnectionId: connectionId,
+  };
+}
+
+export async function getGoogleAuth(req, res, connectionId) {
+  const map = readGoogleConnections(req);
+  const data =
+    (connectionId && map.connections[connectionId]) ||
+    (map.defaultConnectionId && map.connections[map.defaultConnectionId]) ||
+    Object.values(map.connections)[0] ||
+    null;
   if (!data || !data.access_token) return null;
   if (data.expiry && data.expiry - Date.now() > 60_000) {
     return { accessToken: data.access_token, data };
@@ -110,9 +146,13 @@ export async function getGoogleAuth(req, res) {
       expiry: Date.now() + (tokens.expires_in || 3600) * 1000,
     };
     if (res) {
+      const nextMap = {
+        connections: { ...map.connections, [updated.connectionId || data.connectionId]: updated },
+        defaultConnectionId: map.defaultConnectionId,
+      };
       res.setHeader(
         'Set-Cookie',
-        cookieHeader(TOKEN_COOKIE, encrypt(updated), 60 * 60 * 24 * 180)
+        cookieHeader(TOKEN_COOKIE, encrypt(nextMap), 60 * 60 * 24 * 180)
       );
     }
     return { accessToken: updated.access_token, data: updated };

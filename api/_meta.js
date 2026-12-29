@@ -60,9 +60,43 @@ export function decryptMeta(value) {
   }
 }
 
-export function readMetaCookie(req) {
+// Multi-account: cookie holds a map of Meta connections (one per Facebook
+// login, each with its own Pages + linked IG accounts). Legacy single
+// payload reads as a one-entry map.
+export function readMetaConnections(req) {
   const cookies = parseCookies(req);
-  return cookies[META_TOKEN_COOKIE]
-    ? decryptMeta(cookies[META_TOKEN_COOKIE])
-    : null;
+  const data = cookies[META_TOKEN_COOKIE] ? decryptMeta(cookies[META_TOKEN_COOKIE]) : null;
+  if (!data || typeof data !== 'object') return { connections: {}, defaultConnectionId: null };
+  if (data.connections && typeof data.connections === 'object') {
+    const ids = Object.keys(data.connections);
+    return {
+      connections: data.connections,
+      defaultConnectionId:
+        data.defaultConnectionId && data.connections[data.defaultConnectionId]
+          ? data.defaultConnectionId
+          : ids[0] || null,
+    };
+  }
+  const accountId = String(data.accountId || data.user?.id || 'default');
+  const connectionId = data.connectionId || `meta:${accountId}`;
+  return {
+    connections: {
+      [connectionId]: {
+        ...data, connectionId, provider: 'meta', accountId,
+        accountLabel: data.accountLabel || data.user?.name || accountId, label: data.label || '',
+      },
+    },
+    defaultConnectionId: connectionId,
+  };
+}
+
+// Legacy/default connection (or the requested one).
+export function readMetaCookie(req, connectionId) {
+  const map = readMetaConnections(req);
+  return (
+    (connectionId && map.connections[connectionId]) ||
+    (map.defaultConnectionId && map.connections[map.defaultConnectionId]) ||
+    Object.values(map.connections)[0] ||
+    null
+  );
 }

@@ -21,9 +21,10 @@ export async function driveMeta(accessToken, fileId) {
 }
 
 // --- YouTube: Drive stream -> resumable upload -----------------------------
-export async function publishYouTube({ accessToken, driveFileId, title, description, tags, privacyStatus, coverFileId }) {
+export async function publishYouTube({ accessToken, driveAccessToken, driveFileId, title, description, tags, privacyStatus, coverFileId }) {
   const privacy = ['public', 'unlisted', 'private'].includes(privacyStatus) ? privacyStatus : 'unlisted';
-  const meta = await driveMeta(accessToken, driveFileId);
+  const driveToken = driveAccessToken || accessToken;
+  const meta = await driveMeta(driveToken, driveFileId);
   const total = Number(meta.size || 0);
   if (!total) throw { status: 400, error: 'empty_file', message: 'Video file khaali hai.' };
   if (meta.mimeType && !String(meta.mimeType).startsWith('video/')) {
@@ -61,7 +62,7 @@ export async function publishYouTube({ accessToken, driveFileId, title, descript
 
   const driveRes = await fetch(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}?alt=media`,
-    { headers: { Authorization: `Bearer ${accessToken}` } }
+    { headers: { Authorization: `Bearer ${driveToken}` } }
   );
   if (!driveRes.ok || !driveRes.body) {
     throw { status: 502, error: 'drive_error', message: 'Drive se video download nahi hui.' };
@@ -103,11 +104,11 @@ export async function publishYouTube({ accessToken, driveFileId, title, descript
   let thumbnailError = null;
   if (coverFileId) {
     try {
-      const coverMeta = await driveMeta(accessToken, coverFileId);
+      const coverMeta = await driveMeta(driveToken, coverFileId);
       if (Number(coverMeta.size || 0) > 10 * 1024 * 1024) throw new Error('Cover 10MB se bara hai.');
       const coverRes = await fetch(
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(coverFileId)}?alt=media`,
-        { headers: { Authorization: `Bearer ${accessToken}` } }
+        { headers: { Authorization: `Bearer ${driveToken}` } }
       );
       if (!coverRes.ok) throw new Error('cover download fail');
       const coverBuf = Buffer.from(await coverRes.arrayBuffer());

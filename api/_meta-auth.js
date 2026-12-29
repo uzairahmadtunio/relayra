@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { storeServerToken, deleteServerToken, workspaceCookie } from './_tokens.js';
-import { META_REDIRECT_URI, META_SCOPES, META_STATE_COOKIE, cookieHeader, metaConfigured, sendJson, GRAPH, META_TOKEN_COOKIE, encryptMeta, parseCookies, readMetaCookie, requireSameOrigin } from './_meta.js';
+import { META_REDIRECT_URI, META_SCOPES, META_STATE_COOKIE, cookieHeader, metaConfigured, sendJson, GRAPH, META_TOKEN_COOKIE, encryptMeta, parseCookies, readMetaCookie, readMetaConnections, requireSameOrigin } from './_meta.js';
+import { makeConnectionId, upsertConnection, removeConnection, connectionCookie, publicConnection, labelCookie, readLabelCookie, validConnectionId } from './_connections.js';
 
 // --- api/auth/meta/start.js ---
 export function start(req, res) {
@@ -21,7 +22,7 @@ export function start(req, res) {
     response_type: 'code',
     state,
   });
-  res.setHeader('Set-Cookie', [cookieHeader(META_STATE_COOKIE, state, 600), workspaceCookie(req)]);
+  res.setHeader('Set-Cookie', [cookieHeader(META_STATE_COOKIE, state, 600), labelCookie(req, 'meta'), workspaceCookie(req)]);
   res.writeHead(302, {
     Location: `https://www.facebook.com/v21.0/dialog/oauth?${params}`,
   });
@@ -103,16 +104,23 @@ export async function callback(req, res) {
         : null,
     }));
 
+    const accountId = String(me?.id || 'default');
     const payload = {
+      connectionId: makeConnectionId('meta', accountId),
+      provider: 'meta',
+      accountId,
+      accountLabel: me?.name || accountId,
+      label: readLabelCookie(req, 'meta'),
       userToken,
       expiry: Date.now() + expiresIn * 1000,
       user: me ? { id: me.id, name: me.name || null } : null,
       pages,
     };
 
-    await storeServerToken(req, 'meta', payload); // Phase 10: 24/7 cron
+    await storeServerToken(req, 'meta', payload); // per-account server row
+    const map = upsertConnection(readMetaConnections(req), payload);
     res.setHeader('Set-Cookie', [
-      cookieHeader(META_TOKEN_COOKIE, encryptMeta(payload), 60 * 60 * 24 * 60),
+      connectionCookie(META_TOKEN_COOKIE, encryptMeta, map, 60 * 60 * 24 * 60),
       cookieHeader(META_STATE_COOKIE, '', 0),
     ]);
     res.writeHead(302, { Location: '/?meta=connected' });
@@ -123,22 +131,11 @@ export async function callback(req, res) {
 }
 
 // --- api/auth/meta/status.js ---
-export function status(req, res) {
-  if (!metaConfigured()) {
-    sendJson(res, 200, { configured: false, connected: false });
-    return;
-  }
-  const data = readMetaCookie(req);
-  if (!data || !data.userToken) {
-    sendJson(res, 200, { configured: true, connected: false });
-    return;
-  }
-  sendJson(res, 200, {
-    configured: true,
-    connected: true,
-    user: data.user || null,
-    pages: (data.pages || []).map((p) => ({ id: p.id, name: p.name })),
-    instagram: (data.pages || [])
+function publicMeta(c) {
+  return publicConnection(c, {
+    user: c.user || null,
+    pages: (c.pages || []).map((p) => ({ id: p.id, name: p.name })),
+    instagram: (c.pages || [])
       .filter((p) => p.instagram)
       .map((p) => ({
         id: p.instagram.id,
@@ -149,6 +146,30 @@ export function status(req, res) {
   });
 }
 
+export function status(req, res) {
+  if (!metaConfigured()) {
+    sendJson(res, 200, { configured: false, connected: false, connections: [] });
+    return;
+  }
+  const map = readMetaConnections(req);
+  const list = Object.values(map.connections).filter((c) => c.userToken);
+  const first = list.find((c) => c.connectionId === map.defaultConnectionId) || list[0];
+  if (!first) {
+    sendJson(res, 200, { configured: true, connected: false, connections: [] });
+    return;
+  }
+  const legacy = publicMeta(first);
+  sendJson(res, 200, {
+    configured: true,
+    connected: true,
+    connections: list.map(publicMeta),
+    defaultConnectionId: map.defaultConnectionId,
+    user: legacy.user,
+    pages: legacy.pages,
+    instagram: legacy.instagram,
+  });
+}
+
 // --- api/auth/meta/disconnect.js ---
 export async function disconnect(req, res) {
   if (req.method !== 'POST') {
@@ -156,7 +177,9 @@ export async function disconnect(req, res) {
     return;
   }
   if (!requireSameOrigin(req, res)) return;
-  await deleteServerToken(req, 'meta');
-  res.setHeader('Set-Cookie', cookieHeader(META_TOKEN_COOKIE, '', 0));
-  sendJson(res, 200, { connected: false });
+  const connectionId = validConnectionId(req.body?.connectionId || '');
+  await deleteServerToken(req, 'meta', connectionId || undefined);
+  const map = removeConnection(readMetaConnections(req), connectionId);
+  res.setHeader('Set-Cookie', connectionCookie(META_TOKEN_COOKIE, encryptMeta, map, 60 * 60 * 24 * 60));
+  sendJson(res, 200, { connected: Object.keys(map.connections).length > 0, connections: Object.keys(map.connections) });
 }

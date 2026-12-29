@@ -7,7 +7,9 @@
 // cookie; cron then honestly reports tokens_missing.
 import { parseCookies, cookieHeader, encrypt, decrypt } from './_google.js';
 import { encryptMeta, decryptMeta } from './_meta.js';
-import { dbConfigured, dbUpsertToken, dbGetToken, dbDeleteToken } from './_db.js';
+import { dbConfigured, dbUpsertToken, dbGetToken, dbDeleteToken, dbListTokens } from './_db.js';
+import { encryptTikTok, decryptTikTok } from './_tiktok.js';
+import { accountIdFromConnectionId } from './_connections.js';
 
 export const WORKSPACE_COOKIE = 'relayra_workspace';
 // Must match frontend DEFAULT_WORKSPACE_ID (src/store/seedData.ts) so
@@ -37,31 +39,43 @@ export function workspaceCookie(req) {
 const CODEC = {
   google: { enc: encrypt, dec: decrypt },
   meta: { enc: encryptMeta, dec: decryptMeta },
+  tiktok: { enc: encryptTikTok, dec: decryptTikTok },
 };
 
+// One row per (workspace, provider, accountId): connecting a second Gmail
+// never overwrites the first. payload carries connectionId/accountId/label.
 export async function storeServerToken(req, provider, payload) {
   if (!dbConfigured() || !CODEC[provider]) return false;
   try {
-    await dbUpsertToken(workspaceFromReq(req), provider, CODEC[provider].enc(payload));
+    await dbUpsertToken(
+      workspaceFromReq(req), provider, CODEC[provider].enc(payload),
+      payload.accountId || 'default', payload.label || payload.accountLabel || ''
+    );
     return true;
   } catch {
-    return false; // table may not exist yet — cookie flow unaffected
+    return false; // table/migration may not exist yet — cookie flow unaffected
   }
 }
 
-export async function deleteServerToken(req, provider) {
+// connectionId omitted = disconnect every account of that provider.
+export async function deleteServerToken(req, provider, connectionId) {
   if (!dbConfigured()) return;
-  try { await dbDeleteToken(workspaceFromReq(req), provider); } catch { /* best effort */ }
+  try {
+    await dbDeleteToken(workspaceFromReq(req), provider, accountIdFromConnectionId(connectionId) || undefined);
+  } catch { /* best effort */ }
 }
 
 // Load + decrypt stored payload. Tries the row workspace, then defaults,
 // so tokens connected before workspace tagging still work.
-export async function loadServerToken(workspaceId, provider) {
+// connectionId selects the exact account a project bound to; omitted keeps
+// legacy behaviour (most recently connected account of that provider).
+export async function loadServerToken(workspaceId, provider, connectionId) {
   if (!dbConfigured() || !CODEC[provider]) return null;
+  const accountId = accountIdFromConnectionId(connectionId) || undefined;
   const candidates = [...new Set([workspaceId, DEFAULT_WORKSPACE, 'default'].filter(Boolean))];
   for (const ws of candidates) {
     try {
-      const enc = await dbGetToken(ws, provider);
+      const enc = await dbGetToken(ws, provider, accountId);
       if (enc) {
         const data = CODEC[provider].dec(enc);
         if (data) return { data, workspaceId: ws };
@@ -71,9 +85,19 @@ export async function loadServerToken(workspaceId, provider) {
   return null;
 }
 
+export async function listServerTokens(workspaceId, provider) {
+  if (!dbConfigured() || !CODEC[provider]) return [];
+  try {
+    const rows = await dbListTokens(workspaceId, provider);
+    return rows
+      .map((r) => ({ accountId: r.account_id || 'default', accountLabel: r.account_label || '', data: CODEC[provider].dec(r.encrypted_payload) }))
+      .filter((r) => r.data);
+  } catch { return []; }
+}
+
 // Fresh Google access token from stored payload (refresh + persist rotation).
-export async function googleAccessFromStored(workspaceId) {
-  const found = await loadServerToken(workspaceId, 'google');
+export async function googleAccessFromStored(workspaceId, connectionId) {
+  const found = await loadServerToken(workspaceId, 'google', connectionId);
   if (!found?.data?.access_token) return null;
   const { data } = found;
   if (data.expiry && data.expiry - Date.now() > 60_000) {
@@ -99,7 +123,7 @@ export async function googleAccessFromStored(workspaceId) {
       access_token: tokens.access_token,
       expiry: Date.now() + (tokens.expires_in || 3600) * 1000,
     };
-    try { await dbUpsertToken(found.workspaceId, 'google', encrypt(updated)); } catch { /* keep going */ }
+    try { await dbUpsertToken(found.workspaceId, 'google', encrypt(updated), updated.accountId || 'default', updated.label || updated.accountLabel || ''); } catch { /* keep going */ }
     return { accessToken: updated.access_token, data: updated };
   } catch {
     return null;

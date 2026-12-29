@@ -59,11 +59,44 @@ export function decryptTikTok(value) {
   }
 }
 
-export function readTikTokCookie(req) {
+// Multi-account: cookie holds a map of TikTok connections (one per
+// TikTok account). Legacy single payload reads as a one-entry map.
+export function readTikTokConnections(req) {
   const cookies = parseCookies(req);
-  return cookies[TIKTOK_TOKEN_COOKIE]
-    ? decryptTikTok(cookies[TIKTOK_TOKEN_COOKIE])
-    : null;
+  const data = cookies[TIKTOK_TOKEN_COOKIE] ? decryptTikTok(cookies[TIKTOK_TOKEN_COOKIE]) : null;
+  if (!data || typeof data !== 'object') return { connections: {}, defaultConnectionId: null };
+  if (data.connections && typeof data.connections === 'object') {
+    const ids = Object.keys(data.connections);
+    return {
+      connections: data.connections,
+      defaultConnectionId:
+        data.defaultConnectionId && data.connections[data.defaultConnectionId]
+          ? data.defaultConnectionId
+          : ids[0] || null,
+    };
+  }
+  const accountId = String(data.accountId || data.openId || data.user?.openId || 'default');
+  const connectionId = data.connectionId || `tiktok:${accountId}`;
+  return {
+    connections: {
+      [connectionId]: {
+        ...data, connectionId, provider: 'tiktok', accountId,
+        accountLabel: data.accountLabel || (data.user?.username ? `@${data.user.username}` : accountId),
+        label: data.label || '',
+      },
+    },
+    defaultConnectionId: connectionId,
+  };
+}
+
+export function readTikTokCookie(req, connectionId) {
+  const map = readTikTokConnections(req);
+  return (
+    (connectionId && map.connections[connectionId]) ||
+    (map.defaultConnectionId && map.connections[map.defaultConnectionId]) ||
+    Object.values(map.connections)[0] ||
+    null
+  );
 }
 
 // POST to TikTok's OAuth token endpoint (code exchange / refresh).
@@ -94,8 +127,9 @@ export async function tiktokTokenRequest(fields) {
 // Returns { accessToken, data } or null when not connected / refresh failed.
 // Refreshes the access token when expired (or within 60s of expiry) and
 // rewrites the encrypted cookie so later calls stay valid.
-export async function getTikTokAuth(req, res) {
-  const data = readTikTokCookie(req);
+export async function getTikTokAuth(req, res, connectionId) {
+  const map = readTikTokConnections(req);
+  const data = readTikTokCookie(req, connectionId);
   if (!data || !data.accessToken) return null;
   if (data.expiry && data.expiry - Date.now() > 60_000) {
     return { accessToken: data.accessToken, data };
@@ -115,9 +149,13 @@ export async function getTikTokAuth(req, res) {
       scope: tokens.scope || data.scope,
     };
     if (res) {
+      const nextMap = {
+        connections: { ...map.connections, [updated.connectionId || data.connectionId]: updated },
+        defaultConnectionId: map.defaultConnectionId,
+      };
       res.setHeader(
         'Set-Cookie',
-        cookieHeader(TIKTOK_TOKEN_COOKIE, encryptTikTok(updated), 60 * 60 * 24 * 180)
+        cookieHeader(TIKTOK_TOKEN_COOKIE, encryptTikTok(nextMap), 60 * 60 * 24 * 180)
       );
     }
     return { accessToken: updated.accessToken, data: updated };

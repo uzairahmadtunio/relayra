@@ -1,11 +1,13 @@
 import { driveList, getGoogleAuth, notConnected, safeMessage, sendJson, isDriveId } from './_google.js';
+import { validConnectionId } from './_connections.js';
 
 // --- api/drive/folders.js ---
 export async function folders(req, res) {
   if (req.method !== 'GET') {
     return sendJson(res, 405, { error: 'method', message: 'Sirf GET.' });
   }
-  const auth = await getGoogleAuth(req, res);
+  const url = new URL(req.url, 'https://relayra-kappa.vercel.app');
+  const auth = await getGoogleAuth(req, res, validConnectionId(url.searchParams.get('connectionId') || '') || undefined);
   if (!auth) return notConnected(res);
   try {
     const folders = await driveList(
@@ -14,6 +16,8 @@ export async function folders(req, res) {
       'files(id,name,modifiedTime)'
     );
     sendJson(res, 200, {
+      connectionId: auth.data.connectionId || null,
+      accountLabel: auth.data.accountLabel || auth.data.email || null,
       folders: folders.map((f) => ({ id: f.id, name: f.name })),
     });
   } catch (e) {
@@ -44,9 +48,9 @@ export async function scan(req, res) {
   if (req.method !== 'GET') {
     return sendJson(res, 405, { error: 'method', message: 'Sirf GET.' });
   }
-  const auth = await getGoogleAuth(req, res);
-  if (!auth) return notConnected(res);
   const url = new URL(req.url, 'https://relayra-kappa.vercel.app');
+  const auth = await getGoogleAuth(req, res, validConnectionId(url.searchParams.get('connectionId') || '') || undefined);
+  if (!auth) return notConnected(res);
   const folderId = url.searchParams.get('folderId');
   if (!isDriveId(folderId)) {
     return sendJson(res, 400, { error: 'invalid_folder', message: 'folderId sahi nahi hai.' });
@@ -123,6 +127,7 @@ export async function scan(req, res) {
     }
 
     sendJson(res, 200, {
+      connectionId: auth.data.connectionId || null,
       folderId,
       sets,
       unnumbered,

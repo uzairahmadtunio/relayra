@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
-import { TIKTOK_REDIRECT_URI, TIKTOK_SCOPES, TIKTOK_STATE_COOKIE, cookieHeader, tiktokConfigured, tiktokNotConfigured, TIKTOK_API, TIKTOK_TOKEN_COOKIE, encryptTikTok, parseCookies, tiktokTokenRequest, readTikTokCookie, sendJson, requireSameOrigin } from './_tiktok.js';
+import { storeServerToken, deleteServerToken, workspaceCookie } from './_tokens.js';
+import { makeConnectionId, upsertConnection, removeConnection, connectionCookie, publicConnection, labelCookie, readLabelCookie, validConnectionId } from './_connections.js';
+import { TIKTOK_REDIRECT_URI, TIKTOK_SCOPES, TIKTOK_STATE_COOKIE, cookieHeader, tiktokConfigured, tiktokNotConfigured, TIKTOK_API, TIKTOK_TOKEN_COOKIE, encryptTikTok, parseCookies, tiktokTokenRequest, readTikTokCookie, readTikTokConnections, sendJson, requireSameOrigin } from './_tiktok.js';
 
 // --- api/auth/tiktok/start.js ---
 export function start(req, res) {
@@ -15,7 +17,7 @@ export function start(req, res) {
     redirect_uri: TIKTOK_REDIRECT_URI,
     state,
   });
-  res.setHeader('Set-Cookie', cookieHeader(TIKTOK_STATE_COOKIE, state, 600));
+  res.setHeader('Set-Cookie', [cookieHeader(TIKTOK_STATE_COOKIE, state, 600), labelCookie(req, 'tiktok'), workspaceCookie(req)]);
   res.writeHead(302, {
     Location: `https://www.tiktok.com/v2/auth/authorize/?${params}`,
   });
@@ -65,7 +67,13 @@ export async function callback(req, res) {
       // Profile fetch is cosmetic; the connection itself already succeeded.
     }
 
+    const accountId = String(tokens.open_id || user?.openId || 'default');
     const payload = {
+      connectionId: makeConnectionId('tiktok', accountId),
+      provider: 'tiktok',
+      accountId,
+      accountLabel: user?.username ? `@${user.username}` : user?.displayName || accountId,
+      label: readLabelCookie(req, 'tiktok'),
       accessToken: tokens.access_token,
       refreshToken: tokens.refresh_token || null,
       expiry: Date.now() + (tokens.expires_in || 86400) * 1000,
@@ -77,8 +85,10 @@ export async function callback(req, res) {
       user,
     };
 
+    await storeServerToken(req, 'tiktok', payload); // per-account server row
+    const map = upsertConnection(readTikTokConnections(req), payload);
     res.setHeader('Set-Cookie', [
-      cookieHeader(TIKTOK_TOKEN_COOKIE, encryptTikTok(payload), 60 * 60 * 24 * 180),
+      connectionCookie(TIKTOK_TOKEN_COOKIE, encryptTikTok, map, 60 * 60 * 24 * 180),
       cookieHeader(TIKTOK_STATE_COOKIE, '', 0),
     ]);
     res.writeHead(302, { Location: '/?tiktok=connected' });
@@ -91,35 +101,46 @@ export async function callback(req, res) {
 // --- api/auth/tiktok/status.js ---
 export function status(req, res) {
   if (!tiktokConfigured()) {
-    sendJson(res, 200, { configured: false, connected: false });
+    sendJson(res, 200, { configured: false, connected: false, connections: [] });
     return;
   }
-  const data = readTikTokCookie(req);
-  if (!data || !data.accessToken) {
-    sendJson(res, 200, { configured: true, connected: false });
+  const map = readTikTokConnections(req);
+  const list = Object.values(map.connections).filter((c) => c.accessToken);
+  const connections = list.map((c) =>
+    publicConnection(c, {
+      user: c.user || null,
+      scope: c.scope || null,
+      tokenExpired: Boolean(c.expiry && c.expiry < Date.now()),
+    })
+  );
+  const first = list.find((c) => c.connectionId === map.defaultConnectionId) || list[0];
+  if (!first) {
+    sendJson(res, 200, { configured: true, connected: false, connections: [] });
     return;
   }
-  // Tokens are never exposed; only profile + scope + expiry state.
   sendJson(res, 200, {
     configured: true,
     connected: true,
-    user: data.user || null,
-    scope: data.scope || null,
-    tokenExpired: Boolean(data.expiry && data.expiry < Date.now()),
-    // Public posting stays blocked until TikTok's Content Posting API audit
-    // passes; an unaudited app can only post privately.
+    connections,
+    defaultConnectionId: map.defaultConnectionId,
+    user: first.user || null,
+    scope: first.scope || null,
+    tokenExpired: Boolean(first.expiry && first.expiry < Date.now()),
     auditNote:
       'Public posting ke liye TikTok Content Posting API audit lazmi hai; audit se pehle posts private rahengi.',
   });
 }
 
 // --- api/auth/tiktok/disconnect.js ---
-export function disconnect(req, res) {
+export async function disconnect(req, res) {
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'method', message: 'Sirf POST.' });
     return;
   }
   if (!requireSameOrigin(req, res)) return;
-  res.setHeader('Set-Cookie', cookieHeader(TIKTOK_TOKEN_COOKIE, '', 0));
-  sendJson(res, 200, { connected: false });
+  const connectionId = validConnectionId(req.body?.connectionId || '');
+  await deleteServerToken(req, 'tiktok', connectionId || undefined);
+  const map = removeConnection(readTikTokConnections(req), connectionId);
+  res.setHeader('Set-Cookie', connectionCookie(TIKTOK_TOKEN_COOKIE, encryptTikTok, map, 60 * 60 * 24 * 180));
+  sendJson(res, 200, { connected: Object.keys(map.connections).length > 0, connections: Object.keys(map.connections) });
 }
