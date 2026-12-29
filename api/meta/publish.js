@@ -1,5 +1,5 @@
 import { GRAPH, metaConfigured, readMetaCookie, sendJson } from '../_meta.js';
-import { getGoogleAuth, isDriveId, safeMessage } from '../_google.js';
+import { getGoogleAuth, isDriveId, requireSameOrigin, safeMessage } from '../_google.js';
 
 // POST {
 //   platform: 'facebook' | 'instagram',
@@ -254,6 +254,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return sendJson(res, 405, { error: 'method', message: 'Sirf POST.' });
   }
+  if (!requireSameOrigin(req, res)) return;
   if (!metaConfigured()) {
     return sendJson(res, 503, {
       configured: false,
