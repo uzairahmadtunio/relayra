@@ -120,7 +120,7 @@ export function TeamView({
                 {member.role !== 'Owner' && (
                   <button
                     type="button"
-                    onClick={() => onRemove(member.id)}
+                    onClick={() => { if (window.confirm(`Remove ${member.name} from this workspace?`)) onRemove(member.id); }}
                     aria-label={`Remove ${member.name}`}
                     className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors min-h-[40px] min-w-[40px] inline-flex items-center justify-center shrink-0"
                   >
@@ -244,7 +244,7 @@ export function TeamView({
                     {member.role !== 'Owner' && (
                       <button
                         type="button"
-                        onClick={() => onRemove(member.id)}
+                        onClick={() => { if (window.confirm(`Remove ${member.name} from this workspace?`)) onRemove(member.id); }}
                         aria-label={`Remove ${member.name}`}
                         className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors min-h-[36px] min-w-[36px] inline-flex items-center justify-center"
                       >

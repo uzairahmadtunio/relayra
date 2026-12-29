@@ -59,10 +59,15 @@ export function AuthScreen({
     }, 280);
   };
 
-  const handleOAuth = (provider: 'Google' | 'GitHub') => {
+  const handleGoogle = () => {
+    // Real OAuth: server verifies the Google account and sets a session cookie.
+    window.location.href = '/api/auth/google/start?mode=auth';
+  };
+
+  const handleOAuth = (provider: 'GitHub') => {
     onToast(
       `${provider} sign-in is coming soon`,
-      'OAuth sign-in is not connected yet. Use your email and password for now.',
+      'GitHub sign-in is not connected yet. Use Google or your email and password.',
       'info'
     );
   };
@@ -108,7 +113,7 @@ export function AuthScreen({
 
         <div className="mt-12 pt-6 border-t border-white/10 text-xs text-slate-400 flex items-center justify-between gap-4">
           <span>RELAYRA</span>
-          <span>Local browser auth</span>
+          <span>Secure sign-in</span>
         </div>
       </div>
 
@@ -122,15 +127,15 @@ export function AuthScreen({
               </h2>
               <p className="text-sm text-[#64748B] mt-1">
                 {mode === 'login'
-                  ? 'Enter your credentials stored in this browser.'
-                  : 'Register locally to personalize your dashboard session.'}
+                  ? 'Continue with Google, or use your email and password.'
+                  : 'Continue with Google, or create an account with email.'}
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-3 mb-6">
               <button
                 type="button"
-                onClick={() => handleOAuth('Google')}
+                onClick={handleGoogle}
                 className="flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-sm font-medium text-[#0A1128] transition-colors min-h-[44px]"
               >
                 <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
@@ -230,7 +235,7 @@ export function AuthScreen({
                 <div className="flex items-start gap-2 rounded-lg bg-[#F5F7FA] border border-[#E6EBF1] px-3 py-2.5 text-[11px] text-[#475569]">
                   <Info className="w-3.5 h-3.5 text-[#0F9D68] shrink-0 mt-0.5" />
                   <span>
-                    New here? Create a local account below. It stays on this device only.
+                    New here? Continue with Google above, or create an account below.
                   </span>
                 </div>
               )}
