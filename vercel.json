@@ -53,5 +53,11 @@
       "destination": "/data-deletion.html",
       "source": "/data-deletion"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/publish",
+      "schedule": "0 3 * * *"
+    }
   ]
 }
