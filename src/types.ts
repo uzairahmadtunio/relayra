@@ -175,7 +175,7 @@ export interface IntegrationItem {
   description: string;
   status: IntegrationStatus;
   statusLabel: string;
-  urduNote: string;
+  note: string;
   connected: boolean;
   accountHandle: string;
   lastSynced: string;
@@ -280,5 +280,6 @@ export interface RelayraState {
   notificationItems: NotificationItem[];
   billing: BillingState;
   onboardingCompleted: boolean;
+  isDemo?: boolean;
   lastUpdated: string;
 }

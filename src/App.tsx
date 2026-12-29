@@ -63,11 +63,22 @@ export default function App() {
     signOutUser,
     completeOnboarding,
     resetDemoData,
+    loadDemoWorkspace,
     scheduleDriveSet,
     publishDuePost,
   } = useRelayraStore();
 
-  const [view, setView] = useState<AppView>('dashboard');
+  const [view, setView] = useState<AppView>(() =>
+    state.isDemo || state.user.isAuthenticated ? 'dashboard' : 'landing'
+  );
+
+  // Persistent sign-out: protected views are unreachable while signed out,
+  // including after a reload or via landing "Get Started".
+  useEffect(() => {
+    if (view !== 'landing' && view !== 'auth' && !state.isDemo && !state.user.isAuthenticated) {
+      setView('auth');
+    }
+  }, [view, state.isDemo, state.user.isAuthenticated]);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('workspace');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [composerInitialDate, setComposerInitialDate] = useState<string | undefined>(undefined);
@@ -131,7 +142,7 @@ export default function App() {
   ).length;
   const postsUsed = state.posts.length;
   const totalIndexedSets = state.projects.reduce((sum, p) => sum + p.totalSets, 0);
-  const storageUsedGb = Math.max(1, Math.round(totalIndexedSets * 0.14));
+  const storageUsedGb = Math.round(totalIndexedSets * 0.14);
   const teamUsed = state.team.length;
   const connectedAccountsCount = state.integrations.filter((i) => i.connected).length;
 
@@ -153,7 +164,14 @@ export default function App() {
   if (view === 'landing') {
     return (
       <>
-        <LandingPage onNavigate={setView} />
+        <LandingPage
+          onNavigate={setView}
+          isAuthenticated={state.user.isAuthenticated}
+          onViewDemo={() => {
+            loadDemoWorkspace();
+            setView('dashboard');
+          }}
+        />
         <ToastViewport toasts={toasts} onDismiss={dismissToast} />
       </>
     );
@@ -199,6 +217,7 @@ export default function App() {
         failedCount={failedCount}
         attentionCount={attentionCount}
         onPublishDuePost={publishDuePost}
+        isDemo={Boolean(state.isDemo)}
       >
         {viewLoading ? (
           <ViewSkeleton />
@@ -354,7 +373,7 @@ export default function App() {
                 onUpdateNotifications={updateNotifications}
                 onUpgradePlan={upgradePlan}
                 onDisconnectAllAccounts={disconnectAllAccounts}
-                onResetDemo={resetDemoData}
+                onResetDemo={state.isDemo ? resetDemoData : undefined}
                 onSignOut={handleSignOut}
               />
             )}
@@ -372,7 +391,7 @@ export default function App() {
       />
 
       <OnboardingModal
-        open={!state.onboardingCompleted}
+        open={state.user.isAuthenticated && !state.isDemo && !state.onboardingCompleted}
         onSkip={completeOnboarding}
         onOpenCreateProject={() => {
           completeOnboarding();

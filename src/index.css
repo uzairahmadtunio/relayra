@@ -18,8 +18,18 @@
 @layer base {
   html {
     font-family: var(--font-sans);
+    overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+
+  img, video, canvas, svg {
+    max-width: 100%;
   }
 
   h1, h2, h3, h4, .font-display {
