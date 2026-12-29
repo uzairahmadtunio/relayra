@@ -1552,7 +1552,10 @@ export function useRelayraStore() {
       coverFileId?: string;
       title: string;
       caption: string;
+      platform?: 'youtube' | 'facebook';
+      pageId?: string;
     }) => {
+      const platform = payload.platform || 'youtube';
       const prev = stateRef.current;
       const project = prev.projects.find((p) => p.id === payload.projectId);
       if (!project) {
@@ -1562,7 +1565,7 @@ export function useRelayraStore() {
       const duplicate = prev.posts.some(
         (p) =>
           p.driveFileId === payload.driveFileId &&
-          p.platform === 'youtube' &&
+          p.platform === platform &&
           (p.status === 'scheduled' ||
             p.status === 'publishing' ||
             p.status === 'published')
@@ -1570,7 +1573,7 @@ export function useRelayraStore() {
       if (duplicate) {
         pushToast(
           'Duplicate roka gaya',
-          'Ye video pehle hi YouTube queue mein hai ya publish ho chuki hai.',
+          `Ye video pehle hi ${platform === 'facebook' ? 'Facebook' : 'YouTube'} queue mein hai ya publish ho chuki hai.`,
           'warning'
         );
         return;
@@ -1581,7 +1584,7 @@ export function useRelayraStore() {
           .filter(
             (p) =>
               p.projectId === project.id &&
-              p.platform === 'youtube' &&
+              p.platform === platform &&
               p.status === 'scheduled'
           )
           .map((p) => p.scheduledFor)
@@ -1615,8 +1618,8 @@ export function useRelayraStore() {
         assetCode: code,
         title: payload.title,
         caption: payload.caption,
-        platform: 'youtube',
-        platforms: ['youtube'],
+        platform,
+        platforms: [platform],
         scheduledFor: slot.toISOString(),
         dateKey: formatDateKey(slot),
         timeSlot: slotTime,
@@ -1625,6 +1628,7 @@ export function useRelayraStore() {
         source: 'drive-scheduled',
         driveFileId: payload.driveFileId,
         coverFileId: payload.coverFileId,
+        pageId: payload.pageId,
       };
       setState((s) => ({
         ...s,
@@ -1634,7 +1638,7 @@ export function useRelayraStore() {
         notificationItems: [
           makeNotif(
             `${project.name} #${code} scheduled`,
-            `YouTube par ${formatDateKey(slot)} ${slotTime} par publish hoga.`,
+            `${platform === 'facebook' ? 'Facebook' : 'YouTube'} par ${formatDateKey(slot)} ${slotTime} par publish hoga.`,
             'info'
           ),
           ...s.notificationItems,
@@ -1643,7 +1647,7 @@ export function useRelayraStore() {
       }));
       pushToast(
         `Scheduled: ${project.name} #${code}`,
-        `YouTube · ${formatDateKey(slot)} · ${slotTime}`
+        `${platform === 'facebook' ? 'Facebook' : 'YouTube'} · ${formatDateKey(slot)} · ${slotTime}`
       );
     },
     [pushToast]
@@ -1656,7 +1660,7 @@ export function useRelayraStore() {
       if (
         !target ||
         target.status !== 'scheduled' ||
-        target.platform !== 'youtube' ||
+        (target.platform !== 'youtube' && target.platform !== 'facebook') ||
         !target.driveFileId ||
         target.publishAttemptedAt
       ) {
@@ -1673,17 +1677,40 @@ export function useRelayraStore() {
         ),
       }));
       try {
-        const r = await fetch('/api/youtube/publish', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            driveFileId: target.driveFileId,
-            coverFileId: target.coverFileId,
-            title: target.title,
-            description: target.caption || '',
-            privacyStatus: 'public',
-          }),
-        });
+        let r: Response;
+        if (target.platform === 'facebook') {
+          // Page id: stored on the queue item, else first connected Page
+          // from real Meta status. Server re-validates against cookie.
+          let pageId = target.pageId;
+          if (!pageId) {
+            const s = await fetch('/api/auth/meta/status').then((x) => x.json()).catch(() => null);
+            pageId = s?.pages?.[0]?.id;
+          }
+          if (!pageId) throw new Error('Facebook Page connected nahi hai. Integrations se Connect karein.');
+          r = await fetch('/api/meta/publish', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              platform: 'facebook',
+              pageId,
+              driveFileId: target.driveFileId,
+              caption: target.caption || '',
+              title: target.title,
+            }),
+          });
+        } else {
+          r = await fetch('/api/youtube/publish', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              driveFileId: target.driveFileId,
+              coverFileId: target.coverFileId,
+              title: target.title,
+              description: target.caption || '',
+              privacyStatus: 'public',
+            }),
+          });
+        }
         const data = await r.json().catch(() => null);
         if (!r.ok) throw new Error(data?.message || `Publish fail (${r.status})`);
         setState((s) => ({
@@ -1701,7 +1728,7 @@ export function useRelayraStore() {
           notificationItems: [
             makeNotif(
               `Published: ${target.projectName} #${target.assetCode}`,
-              data?.url || 'YouTube par publish ho gaya.',
+              data?.url || `${target.platform === 'facebook' ? 'Facebook' : 'YouTube'} par publish ho gaya.`,
               'success'
             ),
             ...s.notificationItems,
@@ -1710,7 +1737,7 @@ export function useRelayraStore() {
         }));
         pushToast(
           `Published: ${target.projectName} #${target.assetCode}`,
-          data?.url || 'YouTube par live hai.'
+          data?.url || `${target.platform === 'facebook' ? 'Facebook' : 'YouTube'} par live hai.`
         );
       } catch (e: any) {
         const message = e?.message || 'Publish fail ho gaya.';
