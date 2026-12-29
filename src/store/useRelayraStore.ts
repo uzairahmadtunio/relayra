@@ -16,12 +16,14 @@ import type {
 import {
   ASSETS,
   DEFAULT_WORKSPACE_ID,
-  PLAN_LIMITS,
   buildPackageKey,
+  createEmptyState,
   createInitialState,
+  createOwnerTemplateState,
+  isValidSetRange,
+  isValidTime,
+  OWNER_EMAIL,
   createSeedAutomationRules,
-  createSeedDrafts,
-  createSeedNotifications,
   createSeedWorkspaces,
   formatAssetCode,
   formatDateKey,
@@ -87,11 +89,15 @@ function makeNotif(
 
 function loadState(): RelayraState {
   try {
+    // Seed/demo data loads ONLY when explicitly requested (?demo=1).
+    if (new URLSearchParams(window.location.search).get('demo') === '1') {
+      return createInitialState();
+    }
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
+    if (!raw) return createEmptyState();
     const parsed = JSON.parse(raw) as RelayraState;
     if (!parsed || !Array.isArray(parsed.projects) || !Array.isArray(parsed.posts)) {
-      return createInitialState();
+      return createEmptyState();
     }
     const workspaces =
       Array.isArray(parsed.workspaces) && parsed.workspaces.length > 0
@@ -105,7 +111,13 @@ function loadState(): RelayraState {
       ...parsed,
       workspaces,
       activeWorkspaceId,
-      drafts: Array.isArray(parsed.drafts) ? parsed.drafts : createSeedDrafts(),
+      drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
+      isDemo: Boolean(parsed.isDemo),
+      integrations: (Array.isArray(parsed.integrations) ? parsed.integrations : []).map((i: any) => ({
+        ...i,
+        note: i.note || 'Connect this account from Integrations to enable publishing.',
+        statusLabel: i.statusLabel === 'Setup Baqi' ? 'Setup pending' : i.statusLabel,
+      })),
       automationRules:
         Array.isArray(parsed.automationRules) && parsed.automationRules.length > 0
           ? parsed.automationRules
@@ -118,7 +130,7 @@ function loadState(): RelayraState {
       },
       notificationItems: Array.isArray(parsed.notificationItems)
         ? parsed.notificationItems
-        : createSeedNotifications(),
+        : [],
       onboardingCompleted:
         typeof parsed.onboardingCompleted === 'boolean' ? parsed.onboardingCompleted : false,
       projects: parsed.projects.map((p) => ({
@@ -139,7 +151,7 @@ function loadState(): RelayraState {
       })),
     };
   } catch {
-    return createInitialState();
+    return createEmptyState();
   }
 }
 
@@ -150,6 +162,7 @@ export function useRelayraStore() {
   stateRef.current = state;
 
   useEffect(() => {
+    if (state.isDemo) return; // demo never overwrites a real account's saved state
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -164,6 +177,7 @@ export function useRelayraStore() {
   useEffect(() => {
     if (syncTimer.current) window.clearTimeout(syncTimer.current);
     syncTimer.current = window.setTimeout(() => {
+      if (stateRef.current.isDemo || !stateRef.current.user.isAuthenticated) return;
       const posts = stateRef.current.posts.filter(
         (x) => x.driveFileId && (x.status === 'scheduled' || x.status === 'publishing' || x.status === 'published')
       );
@@ -321,6 +335,26 @@ export function useRelayraStore() {
 
   const updateProject = useCallback(
     (projectId: string, updates: Partial<Project>) => {
+      if (updates.name !== undefined && updates.name.trim().length < 2) {
+        pushToast('Project not saved', 'Project name needs at least 2 characters.', 'warning');
+        return;
+      }
+      if (
+        updates.totalSets !== undefined &&
+        updates.nextVideoNumber !== undefined &&
+        !isValidSetRange(updates.totalSets, updates.nextVideoNumber)
+      ) {
+        pushToast('Invalid set numbers', 'Total sets must be at least 1 and the next set must be within the total.', 'warning');
+        return;
+      }
+      if (updates.postingTimes !== undefined) {
+        const validTimes = [...new Set(updates.postingTimes.filter(isValidTime))].sort();
+        if (validTimes.length === 0 || validTimes.length !== updates.postingTimes.length) {
+          pushToast('Invalid posting time', 'Use 24-hour HH:mm times between 00:00 and 23:59.', 'warning');
+          return;
+        }
+        updates = { ...updates, postingTimes: validTimes };
+      }
       setState((prev) => {
         const nextProjects = prev.projects.map((p) =>
           p.id === projectId ? { ...p, ...updates } : p
@@ -397,6 +431,20 @@ export function useRelayraStore() {
       driveFolder: string;
       driveSubfolders: { videos: string; covers: string; captions: string };
     }) => {
+      const validTimes = [...new Set(payload.postingTimes.filter(isValidTime))].sort();
+      if (payload.name.trim().length < 2 || payload.platforms.length === 0) {
+        pushToast('Project not created', 'Add a project name and at least one platform.', 'warning');
+        return;
+      }
+      if (!isValidSetRange(payload.totalSets, payload.nextVideoNumber)) {
+        pushToast('Invalid set numbers', 'Total sets must be at least 1 and the next set must be within the total.', 'warning');
+        return;
+      }
+      if (validTimes.length === 0) {
+        pushToast('Invalid posting time', 'Use 24-hour HH:mm times between 00:00 and 23:59.', 'warning');
+        return;
+      }
+      payload = { ...payload, postingTimes: validTimes };
       setState((prev) => {
         const slug = payload.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
         const newProject: Project = {
@@ -483,6 +531,30 @@ export function useRelayraStore() {
       thumbnail?: string;
       fromDraftId?: string;
     }) => {
+      const existing = stateRef.current.projects.find((p) => p.id === payload.projectId);
+      if (!existing) {
+        pushToast('Select a project', 'Create or select a project before scheduling.', 'warning');
+        return;
+      }
+      if (!existing.active) {
+        pushToast('Project is paused', `Resume ${existing.name} before scheduling new posts.`, 'warning');
+        return;
+      }
+      if (!isValidTime(payload.time) || !/^\d{4}-\d{2}-\d{2}$/.test(payload.date)) {
+        pushToast('Invalid date or time', 'Choose a valid date and a 24-hour HH:mm time.', 'warning');
+        return;
+      }
+      const [vh, vm] = payload.time.split(':').map(Number);
+      const [vy, vmo, vd] = payload.date.split('-').map(Number);
+      const when = new Date(vy, vmo - 1, vd, vh, vm);
+      if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) {
+        pushToast('Choose a future time', 'Scheduled posts must be in the future.', 'warning');
+        return;
+      }
+      if (!payload.caption.trim() || payload.platforms.length === 0) {
+        pushToast('Caption and platform required', 'Add a caption and select at least one platform.', 'warning');
+        return;
+      }
       setState((prev) => {
         const project = prev.projects.find((p) => p.id === payload.projectId) ?? prev.projects[0];
         const [hh, mm] = payload.time.split(':').map(Number);
@@ -547,7 +619,7 @@ export function useRelayraStore() {
 
         if (disconnectedSelected.length > 0) {
           pushToast(
-            `Scheduled (${disconnectedSelected.join(', ')} Setup Baqi)`,
+            `Scheduled (${disconnectedSelected.join(', ')} setup pending)`,
             `Added to Queue & Calendar. Auto-upload will start once ${disconnectedSelected.join(', ')} is connected.`,
             'warning'
           );
@@ -655,8 +727,8 @@ export function useRelayraStore() {
           pushToast(
             `${integ.name}: ${integ.statusLabel}`,
             integ.status === 'approval_pending'
-              ? 'TikTok API approval pending hai — phase 2 mein auto-publish enable hoga.'
-              : `Direct publish se pehle Integrations mein ${integ.name} connect karna zaroori hai.`,
+              ? 'TikTok API approval is pending — public auto-publish enables after approval.'
+              : `Connect ${integ.name} in Integrations before publishing.`,
             'warning'
           );
           return prev;
@@ -730,7 +802,7 @@ export function useRelayraStore() {
           blocked = true;
           pushToast(
             `${integ.name}: ${integ.statusLabel}`,
-            `Retry se pehle Integrations mein ${integ.name} connect karein.`,
+            `Connect ${integ.name} in Integrations before retrying.`,
             'warning'
           );
           return prev;
@@ -884,7 +956,7 @@ export function useRelayraStore() {
 
         if (disconnected.length > 0) {
           pushToast(
-            `Queued #${pkg.assetCode} (${disconnected.join(', ')} Setup Baqi)`,
+            `Queued #${pkg.assetCode} (${disconnected.join(', ')} setup pending)`,
             `Entries created in Queue & Calendar. Link pending channels before publishing.`,
             'warning'
           );
@@ -1039,81 +1111,17 @@ export function useRelayraStore() {
     const drive = state.integrations.find((i) => i.id === 'google-drive');
     if (drive && !drive.connected) {
       pushToast(
-        'Google Drive: Setup Baqi',
-        'Folder scan se pehle Integrations mein Google Drive connect karein.',
+        'Google Drive: setup pending',
+        'Connect Google Drive in Integrations, then scan a real folder below.',
         'warning'
       );
       return;
     }
-    pushToast('Scanning monitored Drive folders', 'Checking Videos/, Covers/, and Captions/ sets.', 'info');
-    window.setTimeout(() => {
-      setState((prev) => {
-        const newCode = '094';
-        const alreadyExists = prev.inbox.some(
-          (i) => i.projectId === 'proj-brandrise' && i.assetCode === newCode
-        );
-        const addedPkg = alreadyExists
-          ? []
-          : [
-              {
-                id: `pkg-scan-${Date.now()}`,
-                packageKey: buildPackageKey('proj-brandrise', newCode),
-                projectId: 'proj-brandrise',
-                projectName: 'BrandRise',
-                assetCode: newCode,
-                thumbnail: ASSETS.thumbBrandrise,
-                title: 'Client onboarding checklist for agencies',
-                captionPreview: 'The exact five-step kickoff sequence we send before day one of every retainer.',
-                hasVideo: true,
-                hasCover: true,
-                hasCaption: true,
-                videoFile: 'Videos/094.mp4',
-                coverFile: 'Covers/094.jpg',
-                captionFile: 'Captions/094.txt',
-                detectedAt: 'Just now',
-                status: 'ready' as InboxPackageStatus,
-                approved: false,
-              },
-            ];
-        return {
-          ...prev,
-          folders: prev.folders.map((f) => ({
-            ...f,
-            lastSyncedAt: 'Just now',
-          })),
-          inbox: [...addedPkg, ...prev.inbox],
-          detections: [
-            {
-              id: `det-${Date.now()}`,
-              projectId: 'proj-brandrise',
-              projectName: 'BrandRise',
-              assetCode: newCode,
-              timestamp: 'Just now',
-              fileName: `Videos/${newCode}.mp4`,
-              fileType: 'video' as const,
-              action: alreadyExists
-                ? 'Verified folder checksum — no new files'
-                : 'New complete package detected & marked Ready',
-            },
-            ...prev.detections,
-          ].slice(0, 12),
-          activities: addedPkg.length
-            ? [
-                {
-                  id: `act-${Date.now()}`,
-                  actor: 'Drive Watcher',
-                  action: 'detected ready package',
-                  target: `BrandRise · #${newCode}`,
-                  timestamp: 'Just now',
-                  type: 'drive' as const,
-                },
-                ...prev.activities,
-              ].slice(0, 20)
-            : prev.activities,
-        };
-      });
-      pushToast('Drive scan complete', '4 monitored folders verified.');
-    }, 750);
+    pushToast(
+      'Choose a Drive folder',
+      'Use the Drive folder scanner below to scan real numbered sets.',
+      'info'
+    );
   }, [pushToast, state.integrations]);
 
   const inviteTeamMember = useCallback(
@@ -1186,7 +1194,7 @@ export function useRelayraStore() {
         if (target.id === 'tiktok' && target.status === 'approval_pending') {
           pushToast(
             'TikTok Approval Pending — phase 2',
-            'TikTok Content Posting API ki approval abhi pending hai.',
+            'TikTok Content Posting API approval is still pending.',
             'warning'
           );
           return prev;
@@ -1213,8 +1221,8 @@ export function useRelayraStore() {
           nextConnected
             ? 'Ready for scheduled publishing.'
             : shouldPauseProjects
-            ? 'Setup Baqi — linked projects paused by automation rule.'
-            : 'Setup Baqi — automated publishing paused for this channel.',
+            ? 'Setup pending — linked projects paused by automation rule.'
+            : 'Setup pending — automated publishing paused for this channel.',
           nextConnected ? 'success' : 'warning'
         );
         return {
@@ -1226,7 +1234,7 @@ export function useRelayraStore() {
                   ...i,
                   connected: nextConnected,
                   status: nextConnected ? 'connected' : 'setup_pending',
-                  statusLabel: nextConnected ? 'Connected' : 'Setup Baqi',
+                  statusLabel: nextConnected ? 'Connected' : 'Setup pending',
                   lastSynced: nextConnected ? 'Just now' : 'Disconnected',
                 }
               : i
@@ -1249,7 +1257,7 @@ export function useRelayraStore() {
                 ? 'Ready for publishing.'
                 : shouldPauseProjects
                 ? 'Projects using this platform were paused automatically.'
-                : 'Setup Baqi — reconnect in Integrations.',
+                : 'Setup pending — reconnect in Integrations.',
               nextConnected ? 'success' : 'warning'
             ),
             ...prev.notificationItems,
@@ -1276,7 +1284,7 @@ export function useRelayraStore() {
                 ...i,
                 connected: false,
                 status: 'setup_pending',
-                statusLabel: 'Setup Baqi',
+                statusLabel: 'Setup pending',
                 lastSynced: 'Disconnected',
               }
         ),
@@ -1303,7 +1311,7 @@ export function useRelayraStore() {
         ].slice(0, 25),
       };
     });
-    pushToast('All connected accounts disconnected', 'Setup Baqi — reconnect anytime from Integrations.', 'warning');
+    pushToast('All connected accounts disconnected', 'Setup pending — reconnect anytime from Integrations.', 'warning');
   }, [pushToast]);
 
   const updateNotifications = useCallback(
@@ -1318,39 +1326,42 @@ export function useRelayraStore() {
   );
 
   const upgradePlan = useCallback(
-    (plan: BillingState['plan']) => {
-      const chosen = PLAN_LIMITS[plan];
-      setState((prev) => ({
-        ...prev,
-        billing: {
-          ...prev.billing,
-          plan,
-          postsLimit: chosen.postsLimit,
-          storageLimitGb: chosen.storageLimitGb,
-          teamLimit: chosen.teamLimit,
-        },
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            actor: prev.user.name,
-            action: 'switched plan tier to',
-            target: plan,
-            timestamp: 'Just now',
-            type: 'project' as const,
-          },
-          ...prev.activities,
-        ].slice(0, 20),
-      }));
-      pushToast(`Workspace tier updated to ${plan}`, 'Usage allowances updated. Pricing final honay par confirm hogi.');
+    (_plan: BillingState['plan']) => {
+      // Billing is not enabled yet: never fake a plan switch or allowance change.
+      pushToast(
+        'Billing is not enabled yet',
+        'Plans and pricing will be announced at launch. Your current plan is unchanged.',
+        'info'
+      );
     },
     [pushToast]
   );
 
   const updateUserProfile = useCallback(
     (updates: Partial<RelayraState['user']>) => {
+      const clean = { ...updates };
+      if (clean.name !== undefined) {
+        if (clean.name.trim().length < 2) {
+          pushToast('Name is required', 'Enter a name with at least 2 characters.', 'warning');
+          return;
+        }
+        clean.name = clean.name.trim();
+      }
+      if (clean.workspaceName !== undefined) {
+        if (clean.workspaceName.trim().length < 2) {
+          pushToast('Workspace name is required', 'Enter a name with at least 2 characters.', 'warning');
+          return;
+        }
+        clean.workspaceName = clean.workspaceName.trim();
+      }
       setState((prev) => ({
         ...prev,
-        user: { ...prev.user, ...updates },
+        user: { ...prev.user, ...clean },
+        workspaces: clean.workspaceName
+          ? prev.workspaces.map((w) =>
+              w.id === prev.activeWorkspaceId ? { ...w, name: clean.workspaceName as string } : w
+            )
+          : prev.workspaces,
       }));
       pushToast('Settings saved', 'Changes persisted to your workspace.');
     },
@@ -1529,23 +1540,14 @@ export function useRelayraStore() {
           createdAt: formatDateKey(new Date()),
         };
         saveLocalAccounts([...accounts, created]);
-        setState((prev) => ({
-          ...prev,
-          user: { ...prev.user, name, email, isAuthenticated: true },
-          activities: [
-            {
-              id: `act-${Date.now()}`,
-              actor: name,
-              action: 'created local account',
-              target: email,
-              timestamp: 'Just now',
-              type: 'team' as const,
-            },
-            ...prev.activities,
-          ].slice(0, 20),
-          lastUpdated: new Date().toISOString(),
-        }));
-        pushToast(`Welcome, ${name}!`, 'Account stored locally in your browser.');
+        // Fresh account = empty workspace. Only the owner account receives
+        // the real-project template workspace. No seed/demo inheritance.
+        setState(
+          email === OWNER_EMAIL
+            ? createOwnerTemplateState(name, email)
+            : createEmptyState(name, email)
+        );
+        pushToast(`Welcome, ${name}!`, 'Your workspace is empty and ready to set up.');
         return { ok: true };
       }
 
@@ -1553,23 +1555,27 @@ export function useRelayraStore() {
       if (!match) {
         return {
           ok: false,
-          error: 'No local account found for this email. Create an account or use uzair@relayra.studio.',
+          error: 'No local account found for this email. Create an account first.',
         };
       }
       if (match.passwordHash !== hashed) {
         return { ok: false, error: 'Incorrect password for this local account.' };
       }
 
-      setState((prev) => ({
-        ...prev,
-        user: {
-          ...prev.user,
-          name: match.name,
-          email: match.email,
-          isAuthenticated: true,
-        },
-        lastUpdated: new Date().toISOString(),
-      }));
+      setState((prev) => {
+        const sameAccount =
+          !prev.isDemo && prev.user.email.toLowerCase() === match.email.toLowerCase();
+        if (!sameAccount) {
+          return match.email.toLowerCase() === OWNER_EMAIL
+            ? createOwnerTemplateState(match.name, match.email)
+            : createEmptyState(match.name, match.email);
+        }
+        return {
+          ...prev,
+          user: { ...prev.user, name: match.name, email: match.email, isAuthenticated: true },
+          lastUpdated: new Date().toISOString(),
+        };
+      });
       pushToast(`Signed in as ${match.name}`, 'Welcome back to RELAYRA.');
       return { ok: true };
     },
@@ -1582,14 +1588,18 @@ export function useRelayraStore() {
       user: { ...prev.user, isAuthenticated: false },
       lastUpdated: new Date().toISOString(),
     }));
-    pushToast('Signed out', 'Returned to landing page.', 'info');
+    pushToast('Signed out', 'You will stay signed out until you sign in again.', 'info');
   }, [pushToast]);
 
   const resetDemoData = useCallback(() => {
-    const fresh = createInitialState();
-    setState(fresh);
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-    pushToast('Demo workspace restored', 'All seed projects, inbox packages, and 14-day queue regenerated.', 'info');
+    if (!stateRef.current.isDemo) return; // hidden outside explicit demo mode
+    setState(createInitialState());
+    pushToast('Demo workspace restored', 'Sample projects and queue regenerated.', 'info');
+  }, [pushToast]);
+
+  const loadDemoWorkspace = useCallback(() => {
+    setState(createInitialState());
+    pushToast('Demo workspace', 'Sample data only — your real account data is untouched.', 'info');
   }, [pushToast]);
 
   // --- Scheduler: Drive set -> queue at next project slot (YouTube) ---
@@ -1608,7 +1618,7 @@ export function useRelayraStore() {
       const prev = stateRef.current;
       const project = prev.projects.find((p) => p.id === payload.projectId);
       if (!project) {
-        pushToast('Project nahi mila', 'Pehle project chunein.', 'error');
+        pushToast('Project not found', 'Select a project first.', 'error');
         return;
       }
       const duplicate = prev.posts.some(
@@ -1621,13 +1631,21 @@ export function useRelayraStore() {
       );
       if (duplicate) {
         pushToast(
-          'Duplicate roka gaya',
-          `Ye video pehle hi ${platform === 'facebook' ? 'Facebook' : 'YouTube'} queue mein hai ya publish ho chuki hai.`,
+          'Duplicate prevented',
+          `This video is already queued or published on ${platform === 'facebook' ? 'Facebook' : 'YouTube'}.`,
           'warning'
         );
         return;
       }
-      const times = project.postingTimes.length ? project.postingTimes : ['20:00'];
+      if (!project.active) {
+        pushToast('Project is paused', `Resume ${project.name} before scheduling.`, 'warning');
+        return;
+      }
+      const times = project.postingTimes.filter(isValidTime);
+      if (times.length === 0) {
+        pushToast('Invalid posting times', 'Fix the project posting times (24-hour HH:mm) first.', 'warning');
+        return;
+      }
       const occupied = new Set(
         prev.posts
           .filter(
@@ -1654,7 +1672,7 @@ export function useRelayraStore() {
         }
       }
       if (!slot) {
-        pushToast('Slot nahi mila', 'Aglay 30 din ke slots bharay hue hain.', 'error');
+        pushToast('No slot available', 'The next 30 days of posting slots are full.', 'error');
         return;
       }
       const code = formatAssetCode(payload.videoNumber, project.paddingDigits || 3);
@@ -1687,7 +1705,7 @@ export function useRelayraStore() {
         notificationItems: [
           makeNotif(
             `${project.name} #${code} scheduled`,
-            `${platform === 'facebook' ? 'Facebook' : 'YouTube'} par ${formatDateKey(slot)} ${slotTime} par publish hoga.`,
+            `Publishes on ${platform === 'facebook' ? 'Facebook' : 'YouTube'} on ${formatDateKey(slot)} at ${slotTime}.`,
             'info'
           ),
           ...s.notificationItems,
@@ -1735,7 +1753,7 @@ export function useRelayraStore() {
             const s = await fetch('/api/auth/meta/status').then((x) => x.json()).catch(() => null);
             pageId = s?.pages?.[0]?.id;
           }
-          if (!pageId) throw new Error('Facebook Page connected nahi hai. Integrations se Connect karein.');
+          if (!pageId) throw new Error('No Facebook Page is connected. Connect Meta in Integrations.');
           r = await fetch('/api/meta/publish', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1777,7 +1795,7 @@ export function useRelayraStore() {
           notificationItems: [
             makeNotif(
               `Published: ${target.projectName} #${target.assetCode}`,
-              data?.url || `${target.platform === 'facebook' ? 'Facebook' : 'YouTube'} par publish ho gaya.`,
+              data?.url || `Published on ${target.platform === 'facebook' ? 'Facebook' : 'YouTube'}.`,
               'success'
             ),
             ...s.notificationItems,
@@ -1786,10 +1804,10 @@ export function useRelayraStore() {
         }));
         pushToast(
           `Published: ${target.projectName} #${target.assetCode}`,
-          data?.url || `${target.platform === 'facebook' ? 'Facebook' : 'YouTube'} par live hai.`
+          data?.url || `Live on ${target.platform === 'facebook' ? 'Facebook' : 'YouTube'}.`
         );
       } catch (e: any) {
-        const message = e?.message || 'Publish fail ho gaya.';
+        const message = e?.message || 'Publish failed.';
         setState((s) => ({
           ...s,
           posts: s.posts.map((p) =>
@@ -1807,7 +1825,7 @@ export function useRelayraStore() {
           ].slice(0, 30),
           lastUpdated: new Date().toISOString(),
         }));
-        pushToast(`Publish fail: #${target.assetCode}`, message, 'error');
+        pushToast(`Publish failed: #${target.assetCode}`, message, 'error');
       }
     },
     [pushToast]
@@ -1855,5 +1873,6 @@ export function useRelayraStore() {
     signOutUser,
     completeOnboarding,
     resetDemoData,
+    loadDemoWorkspace,
   };
 }

@@ -18,6 +18,25 @@ import type {
 
 export const DEFAULT_WORKSPACE_ID = 'ws-default';
 
+/** Owner account: the only account that receives the real-project template workspace. */
+export const OWNER_EMAIL = 'uzairahmadtunio786@gmail.com';
+
+/** Strict 24h HH:mm validation (rejects 99:99, 24:00, 9:5, etc.). */
+export function isValidTime(value: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+export function isValidSetRange(totalSets: number, nextVideoNumber: number): boolean {
+  return (
+    Number.isInteger(totalSets) &&
+    Number.isInteger(nextVideoNumber) &&
+    totalSets >= 1 &&
+    totalSets <= 100000 &&
+    nextVideoNumber >= 1 &&
+    nextVideoNumber <= totalSets
+  );
+}
+
 export const ASSETS = {
   avatarUzair: '/src/assets/images/avatar_uzair_1798543402476.jpg',
   thumbAestix: '/src/assets/images/thumb_aestix_007_1798543404057.jpg',
@@ -255,6 +274,26 @@ export function createSeedProjects(): Project[] {
       defaultCaptionFooter: '\n\nShare a quiet reminder today.',
       timezone: 'Asia/Karachi',
     },
+    {
+      id: 'proj-gta6',
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name: 'GTA 6',
+      slug: 'gta-6',
+      description: 'Template project — connect the Drive folder and update set counts before activating.',
+      platforms: ['youtube'],
+      totalSets: 30,
+      publishedSets: 0,
+      nextVideoNumber: 1,
+      paddingDigits: 3,
+      postingTimes: ['20:00'],
+      active: false,
+      driveFolder: '/RELAYRA/GTA 6',
+      driveSubfolders: { videos: 'Videos', covers: 'Covers', captions: 'Captions' },
+      accentColor: '#F59E0B',
+      thumbnail: ASSETS.thumbShowstopper,
+      defaultCaptionFooter: '\n\n#gta6',
+      timezone: 'Asia/Karachi',
+    },
   ];
 }
 
@@ -288,33 +327,26 @@ export function generateQueueForNext14Days(
       ];
 
       project.postingTimes.forEach((timeSlot, slotIdx) => {
+        if (!isValidTime(timeSlot)) return;
         const currentNum = projectCounters.get(project.id) ?? project.nextVideoNumber;
         if (currentNum > project.totalSets) return;
 
         const [hh, mm] = timeSlot.split(':').map(Number);
         const slotDate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh, mm);
+        // Never queue a slot that is already in the past; the set stays next.
+        if (slotDate.getTime() <= baseDate.getTime()) return;
         const assetCode = formatAssetCode(currentNum, project.paddingDigits);
         const packageKey = buildPackageKey(project.id, assetCode);
         const titleText = titles[(currentNum + slotIdx) % titles.length];
 
         // Create one independent queue entry per platform
-        project.platforms.forEach((platform, plIdx) => {
+        project.platforms.forEach((platform) => {
           const dedupeKey = `${packageKey}::${platform}`;
           if (seenKeys.has(dedupeKey)) return;
           seenKeys.add(dedupeKey);
 
-          let status: QueuedPost['status'] = 'scheduled';
-          let errorMessage: string | undefined;
-
-          if (dayOffset === 0 && project.id === 'proj-aestix' && slotIdx === 0 && plIdx === 0) {
-            status = 'publishing';
-          } else if (dayOffset === 0 && project.id === 'proj-brandrise' && slotIdx === 0 && platform === 'instagram') {
-            status = 'failed';
-            errorMessage = 'Instagram media container timed out after 30s. Safe to retry.';
-          } else if (dayOffset === 1 && project.id === 'proj-showstopper' && slotIdx === 1 && platform === 'youtube') {
-            status = 'failed';
-            errorMessage = 'YouTube OAuth token refresh pending. Retry to resume upload.';
-          }
+          const status: QueuedPost['status'] = 'scheduled';
+          const errorMessage: string | undefined = undefined;
 
           generated.push({
             id: `auto-${project.id}-${assetCode}-${platform}-${dateKey}-${slotIdx}`,
@@ -639,13 +671,13 @@ export function createSeedIntegrations(): IntegrationItem[] {
       name: 'YouTube',
       category: 'Video Channel',
       description: 'Publish Shorts and long-form videos with automated thumbnails, titles, and schedule slots.',
-      status: 'connected',
-      statusLabel: 'Connected',
-      urduNote: 'Channel linked hai. Automated uploads ke liye Google API quota active rakhna zaroori hai.',
-      connected: true,
-      accountHandle: '@ShowstopperHQ & 2 more',
-      lastSynced: '2 mins ago',
-      linkedProjects: 3,
+      status: 'setup_pending',
+      statusLabel: 'Setup pending',
+      note: 'Connect your Google account to link a YouTube channel for uploads.',
+      connected: false,
+      accountHandle: 'Not connected',
+      lastSynced: 'Not synced yet',
+      linkedProjects: 0,
       permissions: ['Upload videos', 'Manage playlists', 'Read channel analytics'],
     },
     {
@@ -654,12 +686,12 @@ export function createSeedIntegrations(): IntegrationItem[] {
       category: 'Reels & Feed',
       description: 'Auto-publish Reels with custom cover frames, captions, and first-comment scheduling.',
       status: 'setup_pending',
-      statusLabel: 'Setup Baqi',
-      urduNote: 'Meta Business Suite se Instagram professional account link karna aur token add karna baqi hai.',
+      statusLabel: 'Setup pending',
+      note: 'Link an Instagram Business or Creator account to a Facebook Page, then connect Meta.',
       connected: false,
-      accountHandle: '@uzairaestix (pending link)',
+      accountHandle: 'Not connected',
       lastSynced: 'Not synced yet',
-      linkedProjects: 2,
+      linkedProjects: 0,
       permissions: ['Publish Reels', 'Set custom covers', 'Read insights'],
     },
     {
@@ -668,12 +700,12 @@ export function createSeedIntegrations(): IntegrationItem[] {
       category: 'Pages & Reels',
       description: 'Deliver video releases and community reflections directly to connected Facebook Pages.',
       status: 'setup_pending',
-      statusLabel: 'Setup Baqi',
-      urduNote: 'Facebook Page access token aur Meta app review complete karna abhi baqi hai.',
+      statusLabel: 'Setup pending',
+      note: 'Connect Meta to choose the Facebook Pages RELAYRA may publish to.',
       connected: false,
-      accountHandle: 'Noor-e-Islam Official (pending)',
+      accountHandle: 'Not connected',
       lastSynced: 'Not synced yet',
-      linkedProjects: 1,
+      linkedProjects: 0,
       permissions: ['Publish page videos', 'Read page engagement'],
     },
     {
@@ -683,11 +715,11 @@ export function createSeedIntegrations(): IntegrationItem[] {
       description: 'Push vertical content packages with caption checks and optimal regional posting slots.',
       status: 'approval_pending',
       statusLabel: 'Approval Pending — phase 2',
-      urduNote: 'TikTok Content Posting API ki app approval pending hai — phase 2 mein enable hoga.',
+      note: 'Public TikTok posting requires Content Posting API approval; until then posts stay private.',
       connected: false,
-      accountHandle: '@uzair.aestix (read-only)',
+      accountHandle: 'Not connected',
       lastSynced: 'Approval pending',
-      linkedProjects: 1,
+      linkedProjects: 0,
       permissions: ['Direct post videos (pending approval)', 'Read performance stats'],
     },
     {
@@ -695,13 +727,13 @@ export function createSeedIntegrations(): IntegrationItem[] {
       name: 'Google Drive',
       category: 'Asset Source',
       description: 'Watch structured Videos/, Covers/, and Captions/ folders and match numbered content sets automatically.',
-      status: 'connected',
-      statusLabel: 'Connected',
-      urduNote: 'Folder watcher active hai. Videos/, Covers/, aur Captions/ folders live sync ho rahe hain.',
-      connected: true,
-      accountHandle: 'uzair.ops@gmail.com',
-      lastSynced: 'Just now',
-      linkedProjects: 4,
+      status: 'setup_pending',
+      statusLabel: 'Setup pending',
+      note: 'Connect Google Drive to scan Videos/, Covers/, and Captions/ folders.',
+      connected: false,
+      accountHandle: 'Not connected',
+      lastSynced: 'Not synced yet',
+      linkedProjects: 0,
       permissions: ['Read monitored folders', 'Detect new asset numbers', 'Verify file integrity'],
     },
   ];
@@ -793,7 +825,7 @@ export function createSeedAutomationRules(): AutomationRule[] {
       title: 'Account disconnect → pause projects',
       trigger: 'Connected platform or Drive account disconnects',
       action: 'Pause automated publishing and alert team',
-      description: 'Stops active schedules tied to that platform until Setup Baqi is resolved.',
+      description: 'Stops active schedules tied to that platform until setup is completed.',
       enabled: true,
     },
   ];
@@ -836,6 +868,7 @@ export function createSeedNotifications(): NotificationItem[] {
   ];
 }
 
+/** Explicit demo workspace (seed data). Only loaded via ?demo=1 / "View demo". */
 export function createInitialState(): RelayraState {
   const projects = createSeedProjects();
   return {
@@ -876,14 +909,108 @@ export function createInitialState(): RelayraState {
     },
     notificationItems: createSeedNotifications(),
     billing: {
-      plan: 'Pro',
-      renewalDate: 'Jan 29, 2027',
-      postsLimit: PLAN_LIMITS.Pro.postsLimit,
-      storageLimitGb: PLAN_LIMITS.Pro.storageLimitGb,
-      teamLimit: PLAN_LIMITS.Pro.teamLimit,
+      plan: 'Free',
+      renewalDate: '',
+      postsLimit: PLAN_LIMITS.Free.postsLimit,
+      storageLimitGb: PLAN_LIMITS.Free.storageLimitGb,
+      teamLimit: PLAN_LIMITS.Free.teamLimit,
+    },
+    onboardingCompleted: true,
+    isDemo: true,
+    lastUpdated: new Date().toISOString(),
+  };
+}
+
+function initialsOf(name: string): string {
+  return name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2) || 'RL';
+}
+
+/**
+ * Fresh account state: empty workspace, no seed projects/posts/team/inbox.
+ * Every new signup starts here (owner gets createOwnerTemplateState instead).
+ */
+export function createEmptyState(name = '', email = ''): RelayraState {
+  const workspaceName = name ? `${name.split(' ')[0]}'s Workspace` : 'My Workspace';
+  return {
+    user: {
+      name,
+      email,
+      role: 'Owner',
+      avatar: '',
+      workspaceName,
+      timezone: 'Asia/Karachi',
+      isAuthenticated: Boolean(email),
+    },
+    workspaces: [{ id: DEFAULT_WORKSPACE_ID, name: workspaceName, createdAt: formatDateKey(new Date()) }],
+    activeWorkspaceId: DEFAULT_WORKSPACE_ID,
+    projects: [],
+    posts: [],
+    drafts: [],
+    folders: [],
+    detections: [],
+    inbox: [],
+    team: email
+      ? [{
+          id: 'mem-owner',
+          name,
+          email,
+          role: 'Owner' as const,
+          initials: initialsOf(name),
+          projectsAccess: ['All projects'],
+          lastActive: 'Active now',
+          status: 'active' as const,
+        }]
+      : [],
+    integrations: createSeedIntegrations(),
+    activities: [],
+    automation: {
+      connectedEmail: '',
+      autoDetect: true,
+      requireApproval: true,
+      autoAssignSlots: true,
+      notifyMissingAssets: true,
+      pollingIntervalMinutes: 5,
+    },
+    automationRules: createSeedAutomationRules(),
+    notifications: { missingAssets: true, failedPublishes: true, weeklyDigest: false, inboxApprovals: true },
+    notificationItems: [],
+    billing: {
+      plan: 'Free',
+      renewalDate: '',
+      postsLimit: PLAN_LIMITS.Free.postsLimit,
+      storageLimitGb: PLAN_LIMITS.Free.storageLimitGb,
+      teamLimit: PLAN_LIMITS.Free.teamLimit,
     },
     onboardingCompleted: false,
+    isDemo: false,
     lastUpdated: new Date().toISOString(),
+  };
+}
+
+/**
+ * Owner template workspace: the real projects (Showstopper, GTA 6, Uzair
+ * Aestix, BrandRise, Noor-e-Islam) as editable templates. No fake inbox,
+ * drafts, team, notifications, or activity history.
+ */
+export function createOwnerTemplateState(name: string, email: string): RelayraState {
+  const base = createEmptyState(name, email);
+  const projects = createSeedProjects();
+  return {
+    ...base,
+    user: { ...base.user, workspaceName: 'Relayra Creative Ops' },
+    workspaces: createSeedWorkspaces(),
+    projects,
+    posts: generateQueueForNext14Days(projects),
+    folders: projects.map((proj) => ({
+      id: `fld-${proj.id}`,
+      projectId: proj.id,
+      projectName: proj.name,
+      path: proj.driveFolder,
+      subfolders: { videos: 0, covers: 0, captions: 0 },
+      lastSyncedAt: 'Not synced yet',
+      status: 'attention' as const,
+    })),
+    onboardingCompleted: false,
   };
 }
 
