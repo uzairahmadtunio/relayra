@@ -53,6 +53,7 @@ function sanitisePost(p) {
     pageId: /^\d{5,30}$/.test(String(p.pageId || '')) ? String(p.pageId) : undefined,
     igId: /^\d{5,30}$/.test(String(p.igId || '')) ? String(p.igId) : undefined,
     publishAttemptedAt: str(p.publishAttemptedAt, 40) || undefined,
+    lastError: str(p.lastError, 300) || undefined,
     publishedUrl:
       typeof p.publishedUrl === 'string' && p.publishedUrl.startsWith('https://')
         ? p.publishedUrl.slice(0, 500)
