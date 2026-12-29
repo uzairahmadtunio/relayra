@@ -1,4 +1,4 @@
-import { driveList, getGoogleAuth, notConnected, sendJson } from '../_google.js';
+import { driveList, getGoogleAuth, isDriveId, notConnected, safeMessage, sendJson } from '../_google.js';
 
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
@@ -16,12 +16,15 @@ function leadingNumber(name) {
 }
 
 export default async function handler(req, res) {
+  if (req.method !== 'GET') {
+    return sendJson(res, 405, { error: 'method', message: 'Sirf GET.' });
+  }
   const auth = await getGoogleAuth(req, res);
   if (!auth) return notConnected(res);
   const url = new URL(req.url, 'https://relayra-kappa.vercel.app');
   const folderId = url.searchParams.get('folderId');
-  if (!folderId) {
-    return sendJson(res, 400, { error: 'missing_folder', message: 'folderId lazmi hai.' });
+  if (!isDriveId(folderId)) {
+    return sendJson(res, 400, { error: 'invalid_folder', message: 'folderId sahi nahi hai.' });
   }
   try {
     const children = await driveList(
@@ -76,7 +79,7 @@ export default async function handler(req, res) {
       let captionText = null;
       if (caption && caption.size > 0 && caption.size <= 20000) {
         const r = await fetch(
-          `https://www.googleapis.com/drive/v3/files/${caption.id}?alt=media`,
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(caption.id)}?alt=media`,
           { headers: { Authorization: `Bearer ${auth.accessToken}` } }
         );
         if (r.ok) captionText = (await r.text()).slice(0, 5000);
@@ -110,7 +113,7 @@ export default async function handler(req, res) {
   } catch (e) {
     sendJson(res, e.status || 502, {
       error: 'drive_error',
-      message: e.message || 'Drive scan fail ho gaya.',
+      message: safeMessage(e.message, 'Drive scan fail ho gaya.'),
     });
   }
 }

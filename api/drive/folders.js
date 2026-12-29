@@ -1,6 +1,9 @@
-import { driveList, getGoogleAuth, notConnected, sendJson } from '../_google.js';
+import { driveList, getGoogleAuth, notConnected, safeMessage, sendJson } from '../_google.js';
 
 export default async function handler(req, res) {
+  if (req.method !== 'GET') {
+    return sendJson(res, 405, { error: 'method', message: 'Sirf GET.' });
+  }
   const auth = await getGoogleAuth(req, res);
   if (!auth) return notConnected(res);
   try {
@@ -15,7 +18,7 @@ export default async function handler(req, res) {
   } catch (e) {
     sendJson(res, e.status || 502, {
       error: 'drive_error',
-      message: e.message || 'Drive folders nahi mile.',
+      message: safeMessage(e.message, 'Drive folders nahi mile.'),
     });
   }
 }
