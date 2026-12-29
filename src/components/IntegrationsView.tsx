@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Link2, Settings2 } from 'lucide-react';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { Modal } from './UiPrimitives';
@@ -19,6 +19,33 @@ export function IntegrationsView({
 }) {
   const [managingId, setManagingId] = useState<string | null>(null);
   const managing = integrations.find((i) => i.id === managingId) ?? null;
+  const [google, setGoogle] = useState<{
+    connected: boolean;
+    email?: string | null;
+    channels?: { id: string; title: string }[];
+    driveUser?: { displayName?: string | null; emailAddress?: string | null } | null;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/auth/google/status')
+      .then((r) => r.json())
+      .then(setGoogle)
+      .catch(() => setGoogle({ connected: false }));
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('google') === 'connected') {
+      onPushToast('Google connected', 'YouTube aur Drive asal account se jud gaye hain.', 'success');
+    } else if (params.get('google') === 'error') {
+      onPushToast('Google connect nahi hua', 'Dobara koshish karo.', 'error');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const isGoogleItem = (id: string) => id === 'youtube' || id === 'google-drive';
+  const googleConnected = Boolean(google?.connected);
+  const realHandle = (id: string) =>
+    id === 'youtube'
+      ? google?.channels?.[0]?.title || google?.email || ''
+      : google?.driveUser?.emailAddress || google?.email || '';
 
   const badgeStyle = (status: IntegrationItem['status']) => {
     if (status === 'connected') {
@@ -46,6 +73,23 @@ export function IntegrationsView({
           const iconColor =
             item.id === 'google-drive' ? '' : PLATFORM_META[item.id as Platform].iconColor;
           const isTikTokPending = item.status === 'approval_pending';
+          const realGoogle = isGoogleItem(item.id) && googleConnected;
+          const googlePending = isGoogleItem(item.id) && google !== null && !googleConnected;
+          const shownStatus = realGoogle
+            ? 'connected'
+            : googlePending
+              ? 'setup_pending'
+              : item.status;
+          const shownLabel = realGoogle
+            ? 'Connected'
+            : googlePending
+              ? 'Setup Baqi'
+              : item.statusLabel;
+          const shownHandle = realGoogle
+            ? realHandle(item.id)
+            : googlePending
+              ? 'Abhi connect nahi hua'
+              : item.accountHandle;
 
           return (
             <article key={item.id} className="card-surface p-6 flex flex-col justify-between gap-5">
@@ -56,11 +100,11 @@ export function IntegrationsView({
                   </div>
                   <span
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold border whitespace-nowrap ${badgeStyle(
-                      item.status
+                      shownStatus
                     )}`}
                   >
                     {isTikTokPending && <Clock className="w-3 h-3" />}
-                    {item.statusLabel}
+                    {shownLabel}
                   </span>
                 </div>
 
@@ -76,14 +120,22 @@ export function IntegrationsView({
 
               <div className="space-y-4 pt-4 border-t border-[#E6EBF1]">
                 <div className="flex items-center justify-between text-xs gap-2">
-                  <span className="text-[#64748B] truncate font-mono">{item.accountHandle}</span>
+                  <span className="text-[#64748B] truncate font-mono">{shownHandle}</span>
                   <span className="text-[#64748B] tabular-nums shrink-0">
                     {item.linkedProjects} {item.linkedProjects === 1 ? 'project' : 'projects'}
                   </span>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {item.connected ? (
+                  {googlePending ? (
+                    <a
+                      href="/api/auth/google/start"
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      Connect {item.name}
+                    </a>
+                  ) : item.connected || realGoogle ? (
                     <button
                       type="button"
                       onClick={() => setManagingId(item.id)}
@@ -101,6 +153,14 @@ export function IntegrationsView({
                       <Clock className="w-3.5 h-3.5" />
                       View Status
                     </button>
+                  ) : isGoogleItem(item.id) ? (
+                    <a
+                      href="/api/auth/google/start"
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      Connect {item.name}
+                    </a>
                   ) : (
                     <button
                       type="button"
@@ -166,8 +226,19 @@ export function IntegrationsView({
                 <>
                   <button
                     type="button"
-                    onClick={() => {
-                      onToggleIntegration(managing.id);
+                    onClick={async () => {
+                      if (isGoogleItem(managing.id) && googleConnected) {
+                        await fetch('/api/auth/google/disconnect', { method: 'POST' }).catch(
+                          () => null
+                        );
+                        setGoogle({ connected: false });
+                        onPushToast('Google disconnect ho gaya', undefined, 'info');
+                      } else if (isGoogleItem(managing.id)) {
+                        window.location.href = '/api/auth/google/start';
+                        return;
+                      } else {
+                        onToggleIntegration(managing.id);
+                      }
                       setManagingId(null);
                     }}
                     className={`px-4 py-2.5 rounded-lg text-xs font-semibold min-h-[42px] border transition-colors ${
