@@ -60,3 +60,85 @@ export function parseCookies(req) {
 export function cookieHeader(name, value, maxAgeSeconds) {
   return `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 }
+
+// Returns { accessToken, data } or null when not connected / refresh failed.
+// Refreshes the access token when expired (or within 60s of expiry) and
+// rewrites the encrypted cookie so later calls stay valid.
+export async function getGoogleAuth(req, res) {
+  const cookies = parseCookies(req);
+  const data = cookies[TOKEN_COOKIE] ? decrypt(cookies[TOKEN_COOKIE]) : null;
+  if (!data || !data.access_token) return null;
+  if (data.expiry && data.expiry - Date.now() > 60_000) {
+    return { accessToken: data.access_token, data };
+  }
+  if (!data.refresh_token) return null;
+  try {
+    const r = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: process.env.GOOGLE_CLIENT_ID || '',
+        client_secret: process.env.GOOGLE_CLIENT_SECRET || '',
+        refresh_token: data.refresh_token,
+        grant_type: 'refresh_token',
+      }),
+    });
+    if (!r.ok) return null;
+    const tokens = await r.json();
+    if (!tokens.access_token) return null;
+    const updated = {
+      ...data,
+      access_token: tokens.access_token,
+      expiry: Date.now() + (tokens.expires_in || 3600) * 1000,
+    };
+    if (res) {
+      res.setHeader(
+        'Set-Cookie',
+        cookieHeader(TOKEN_COOKIE, encrypt(updated), 60 * 60 * 24 * 180)
+      );
+    }
+    return { accessToken: updated.access_token, data: updated };
+  } catch {
+    return null;
+  }
+}
+
+export function sendJson(res, status, obj) {
+  res.status(status).json(obj);
+}
+
+export function notConnected(res) {
+  sendJson(res, 401, {
+    error: 'not_connected',
+    message: 'Google account connect nahi hai. Pehle Integrations se Connect karein.',
+  });
+}
+
+// Paginated Drive files.list. Returns array of files or throws {status,message}.
+export async function driveList(accessToken, q, fields = 'files(id,name,mimeType,size)') {
+  const files = [];
+  let pageToken = '';
+  do {
+    const params = new URLSearchParams({
+      q,
+      fields: `nextPageToken,${fields}`,
+      pageSize: '1000',
+      orderBy: 'name',
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!r.ok) {
+      const body = await r.json().catch(() => null);
+      throw {
+        status: r.status,
+        message: body?.error?.message || `Drive list failed (${r.status})`,
+      };
+    }
+    const body = await r.json();
+    files.push(...(body.files || []));
+    pageToken = body.nextPageToken || '';
+  } while (pageToken);
+  return files;
+}
