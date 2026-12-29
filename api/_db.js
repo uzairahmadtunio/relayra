@@ -24,7 +24,7 @@ function base() {
   return String(process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 }
 
-async function rest(path, options = {}) {
+export async function dbRest(path, options = {}) {
   const key = process.env.SUPABASE_SERVICE_KEY || '';
   const r = await fetch(`${base()}/rest/v1/${path}`, {
     ...options,
@@ -48,7 +48,7 @@ async function rest(path, options = {}) {
 // Upsert queue rows. Rows are pre-sanitised by the caller.
 export async function dbUpsertQueue(rows) {
   if (!rows.length) return 0;
-  await rest('relayra_queue?on_conflict=id', {
+  await dbRest('relayra_queue?on_conflict=id', {
     method: 'POST',
     headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify(rows),
@@ -63,7 +63,7 @@ export async function dbListQueue(workspaceId, limit = 500) {
     order: 'updated_at.desc',
     limit: String(Math.min(Math.max(limit, 1), 500)),
   });
-  const rows = await rest(`relayra_queue?${q}`);
+  const rows = await dbRest(`relayra_queue?${q}`);
   return Array.isArray(rows) ? rows : [];
 }
 
@@ -74,6 +74,48 @@ export async function dbCountDue(nowIso) {
     'payload->>scheduledFor': `lte.${nowIso}`,
     limit: '500',
   });
-  const rows = await rest(`relayra_queue?${q}`);
+  const rows = await dbRest(`relayra_queue?${q}`);
   return Array.isArray(rows) ? rows.length : 0;
+}
+
+// --- Phase 10: server token storage + cron queue access ---
+export async function dbUpsertToken(workspaceId, provider, encryptedPayload) {
+  await dbRest('relayra_tokens?on_conflict=workspace_id,provider', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify([{ workspace_id: workspaceId, provider, encrypted_payload: encryptedPayload, updated_at: new Date().toISOString() }]),
+  });
+}
+export async function dbGetToken(workspaceId, provider) {
+  const q = new URLSearchParams({ select: 'encrypted_payload,updated_at', workspace_id: `eq.${workspaceId}`, provider: `eq.${provider}`, limit: '1' });
+  const rows = await dbRest(`relayra_tokens?${q}`);
+  return Array.isArray(rows) && rows[0] ? rows[0].encrypted_payload : null;
+}
+export async function dbDeleteToken(workspaceId, provider) {
+  const q = new URLSearchParams({ workspace_id: `eq.${workspaceId}`, provider: `eq.${provider}` });
+  await dbRest(`relayra_tokens?${q}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+}
+export async function dbListDueQueue(nowIso, limit = 20) {
+  const q = new URLSearchParams({ select: 'id,workspace_id,payload,updated_at', 'payload->>status': 'eq.scheduled', 'payload->>scheduledFor': `lte.${nowIso}`, order: 'updated_at.asc', limit: String(Math.min(Math.max(limit,1),50)) });
+  const rows = await dbRest(`relayra_queue?${q}`);
+  return Array.isArray(rows) ? rows : [];
+}
+// Atomic claim: only succeeds if row is still 'scheduled' in DB.
+// Returns claimed row or null (another runner/browser won).
+export async function dbClaimQueueRow(id, payload) {
+  const q = new URLSearchParams({ id: `eq.${id}`, 'payload->>status': 'eq.scheduled' });
+  const rows = await dbRest(`relayra_queue?${q}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ payload, updated_at: new Date().toISOString() }),
+  });
+  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
+export async function dbUpdateQueueRow(id, payload) {
+  const q = new URLSearchParams({ id: `eq.${id}` });
+  await dbRest(`relayra_queue?${q}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ payload, updated_at: new Date().toISOString() }),
+  });
 }

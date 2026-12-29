@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { storeServerToken, deleteServerToken, workspaceCookie } from './_tokens.js';
 import { META_REDIRECT_URI, META_SCOPES, META_STATE_COOKIE, cookieHeader, metaConfigured, sendJson, GRAPH, META_TOKEN_COOKIE, encryptMeta, parseCookies, readMetaCookie, requireSameOrigin } from './_meta.js';
 
 // --- api/auth/meta/start.js ---
@@ -20,7 +21,7 @@ export function start(req, res) {
     response_type: 'code',
     state,
   });
-  res.setHeader('Set-Cookie', cookieHeader(META_STATE_COOKIE, state, 600));
+  res.setHeader('Set-Cookie', [cookieHeader(META_STATE_COOKIE, state, 600), workspaceCookie(req)]);
   res.writeHead(302, {
     Location: `https://www.facebook.com/v21.0/dialog/oauth?${params}`,
   });
@@ -109,6 +110,7 @@ export async function callback(req, res) {
       pages,
     };
 
+    await storeServerToken(req, 'meta', payload); // Phase 10: 24/7 cron
     res.setHeader('Set-Cookie', [
       cookieHeader(META_TOKEN_COOKIE, encryptMeta(payload), 60 * 60 * 24 * 60),
       cookieHeader(META_STATE_COOKIE, '', 0),
@@ -148,12 +150,13 @@ export function status(req, res) {
 }
 
 // --- api/auth/meta/disconnect.js ---
-export function disconnect(req, res) {
+export async function disconnect(req, res) {
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'method', message: 'Sirf POST.' });
     return;
   }
   if (!requireSameOrigin(req, res)) return;
+  await deleteServerToken(req, 'meta');
   res.setHeader('Set-Cookie', cookieHeader(META_TOKEN_COOKIE, '', 0));
   sendJson(res, 200, { connected: false });
 }

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { storeServerToken, deleteServerToken, workspaceCookie } from './_tokens.js';
 import { REDIRECT_URI, SCOPES, STATE_COOKIE, cookieHeader, TOKEN_COOKIE, encrypt, parseCookies, decrypt, requireSameOrigin } from './_google.js';
 
 // --- api/auth/google/start.js ---
@@ -18,7 +19,7 @@ export function start(req, res) {
     prompt: 'consent',
     state,
   });
-  res.setHeader('Set-Cookie', cookieHeader(STATE_COOKIE, state, 600));
+  res.setHeader('Set-Cookie', [cookieHeader(STATE_COOKIE, state, 600), workspaceCookie(req)]);
   res.writeHead(302, {
     Location: `https://accounts.google.com/o/oauth2/v2/auth?${params}`,
   });
@@ -90,6 +91,7 @@ export async function callback(req, res) {
         : null,
     };
 
+    await storeServerToken(req, 'google', payload); // Phase 10: 24/7 cron
     res.setHeader('Set-Cookie', [
       cookieHeader(TOKEN_COOKIE, encrypt(payload), 60 * 60 * 24 * 180),
       cookieHeader(STATE_COOKIE, '', 0),
@@ -119,12 +121,13 @@ export function status(req, res) {
 }
 
 // --- api/auth/google/disconnect.js ---
-export function disconnect(req, res) {
+export async function disconnect(req, res) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'method', message: 'Sirf POST.' });
     return;
   }
   if (!requireSameOrigin(req, res)) return;
+  await deleteServerToken(req, 'google');
   res.setHeader('Set-Cookie', cookieHeader(TOKEN_COOKIE, '', 0));
   res.status(200).json({ connected: false });
 }
