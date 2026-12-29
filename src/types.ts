@@ -40,6 +40,35 @@ export interface Workspace {
   createdAt: string;
 }
 
+// --- Multi-account connections ---------------------------------------------
+// One workspace can connect many accounts per provider (several Gmails,
+// Facebook logins, TikToks). Each project binds to the exact connection +
+// target it publishes to, so projects never share the wrong channel.
+export type ConnectionProvider = 'google' | 'meta' | 'tiktok';
+
+export interface ConnectionSummary {
+  id: string; // `${provider}:${accountId}`
+  provider: ConnectionProvider;
+  accountId: string;
+  accountLabel: string; // email / FB name / @tiktok
+  label: string; // user-chosen, e.g. "Showstopper Gmail"
+  email?: string | null;
+  channels?: { id: string; title: string }[]; // google: YouTube channels
+  driveUser?: { displayName?: string | null; emailAddress?: string | null } | null;
+  user?: { id?: string; name?: string | null; username?: string | null; displayName?: string | null } | null;
+  pages?: { id: string; name: string }[]; // meta
+  instagram?: { id: string; username: string | null; pageId?: string; pageName: string }[];
+  tokenExpired?: boolean;
+}
+
+export interface ChannelBindings {
+  youtube?: { connectionId: string; channelId: string; channelTitle: string };
+  facebook?: { connectionId: string; pageId: string; pageName: string };
+  instagram?: { connectionId: string; igId: string; username: string };
+  tiktok?: { connectionId: string; openId: string; username: string };
+  drive?: { connectionId: string; accountLabel: string; folderId: string; folderName: string };
+}
+
 export interface Project {
   id: string;
   workspaceId?: string;
@@ -63,6 +92,7 @@ export interface Project {
   thumbnail: string;
   defaultCaptionFooter: string;
   timezone: string;
+  channelBindings?: ChannelBindings;
 }
 
 export interface QueuedPost {
@@ -85,6 +115,10 @@ export interface QueuedPost {
   source: 'drive-auto' | 'inbox-approved' | 'manual' | 'drive-scheduled';
   driveFileId?: string;
   coverFileId?: string;
+  // Multi-account routing: exact connection + target chosen for this post.
+  connectionId?: string;
+  driveConnectionId?: string;
+  channelId?: string;
   pageId?: string;
   igId?: string;
   publishAttemptedAt?: string;
