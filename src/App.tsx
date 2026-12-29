@@ -332,6 +332,7 @@ export default function App() {
 
             {view === 'integrations' && (
               <IntegrationsView
+                workspaceId={state.activeWorkspaceId}
                 integrations={state.integrations}
                 onToggleIntegration={toggleIntegration}
                 onPushToast={pushToast}
