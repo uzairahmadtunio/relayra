@@ -8,7 +8,9 @@ export function IntegrationsView({
   integrations,
   onToggleIntegration,
   onPushToast,
+  workspaceId,
 }: {
+  workspaceId?: string;
   integrations: IntegrationItem[];
   onToggleIntegration: (id: string) => void;
   onPushToast: (
@@ -218,7 +220,7 @@ export function IntegrationsView({
                     />
                   ) : metaPending && meta?.configured ? (
                     <a
-                      href="/api/auth/meta/start"
+                      href={`/api/auth/meta/start?workspaceId=${encodeURIComponent(workspaceId || '')}`}
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
                     >
                       <Link2 className="w-3.5 h-3.5" />
@@ -241,7 +243,7 @@ export function IntegrationsView({
                     </button>
                   ) : googlePending ? (
                     <a
-                      href="/api/auth/google/start"
+                      href={`/api/auth/google/start?workspaceId=${encodeURIComponent(workspaceId || '')}`}
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
                     >
                       <Link2 className="w-3.5 h-3.5" />
@@ -275,7 +277,7 @@ export function IntegrationsView({
                     </button>
                   ) : isGoogleItem(item.id) ? (
                     <a
-                      href="/api/auth/google/start"
+                      href={`/api/auth/google/start?workspaceId=${encodeURIComponent(workspaceId || '')}`}
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
                     >
                       <Link2 className="w-3.5 h-3.5" />
@@ -363,7 +365,7 @@ export function IntegrationsView({
                         setMeta({ configured: true, connected: false });
                         onPushToast('Meta disconnect ho gaya', undefined, 'info');
                       } else if (isMetaItem(managing.id) && meta?.configured) {
-                        window.location.href = '/api/auth/meta/start';
+                        window.location.href = `/api/auth/meta/start?workspaceId=${encodeURIComponent(workspaceId || '')}`;
                         return;
                       } else if (isGoogleItem(managing.id) && googleConnected) {
                         await fetch('/api/auth/google/disconnect', { method: 'POST' }).catch(
@@ -372,7 +374,7 @@ export function IntegrationsView({
                         setGoogle({ connected: false });
                         onPushToast('Google disconnect ho gaya', undefined, 'info');
                       } else if (isGoogleItem(managing.id)) {
-                        window.location.href = '/api/auth/google/start';
+                        window.location.href = `/api/auth/google/start?workspaceId=${encodeURIComponent(workspaceId || '')}`;
                         return;
                       } else {
                         onToggleIntegration(managing.id);
