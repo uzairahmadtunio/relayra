@@ -32,6 +32,13 @@ export function IntegrationsView({
     pages?: { id: string; name: string }[];
     instagram?: { id: string; username: string | null; pageName: string }[];
   } | null>(null);
+  const [tiktok, setTiktok] = useState<{
+    configured: boolean;
+    connected: boolean;
+    user?: { username?: string | null; displayName?: string | null } | null;
+    tokenExpired?: boolean;
+    auditNote?: string;
+  } | null>(null);
 
   useEffect(() => {
     fetch('/api/auth/google/status')
@@ -42,11 +49,20 @@ export function IntegrationsView({
       .then((r) => r.json())
       .then(setMeta)
       .catch(() => setMeta({ configured: false, connected: false }));
+    fetch('/api/auth/tiktok/status')
+      .then((r) => r.json())
+      .then(setTiktok)
+      .catch(() => setTiktok({ configured: false, connected: false }));
     const params = new URLSearchParams(window.location.search);
     if (params.get('google') === 'connected') {
       onPushToast('Google connected', 'YouTube aur Drive asal account se jud gaye hain.', 'success');
     } else if (params.get('google') === 'error') {
       onPushToast('Google connect nahi hua', 'Dobara koshish karo.', 'error');
+    }
+    if (params.get('tiktok') === 'connected') {
+      onPushToast('TikTok connected', 'Public posting TikTok audit ke baad hogi, audit se pehle posts private rahengi.', 'success');
+    } else if (params.get('tiktok') === 'error') {
+      onPushToast('TikTok connect nahi hua', 'Dobara koshish karo.', 'error');
     }
     if (params.get('meta') === 'connected') {
       onPushToast('Meta connected', 'Facebook Pages aur Instagram asal account se jud gaye hain.', 'success');
@@ -96,7 +112,10 @@ export function IntegrationsView({
         {integrations.map((item) => {
           const iconColor =
             item.id === 'google-drive' ? '' : PLATFORM_META[item.id as Platform].iconColor;
-          const isTikTokPending = item.status === 'approval_pending';
+          const isTikTok = item.id === 'tiktok';
+          const tiktokConnected = isTikTok && Boolean(tiktok?.connected) && !tiktok?.tokenExpired;
+          const tiktokPending = isTikTok && tiktok !== null && !tiktokConnected;
+          const isTikTokPending = tiktokPending;
           const realGoogle = isGoogleItem(item.id) && googleConnected;
           const googlePending = isGoogleItem(item.id) && google !== null && !googleConnected;
           const realMeta = isMetaItem(item.id) && metaConnected && Boolean(metaHandle(item.id));
@@ -105,34 +124,49 @@ export function IntegrationsView({
           // "Connected" placeholder — show a neutral loading skeleton instead.
           const statusLoading =
             (isGoogleItem(item.id) && google === null) ||
-            (isMetaItem(item.id) && meta === null);
+            (isMetaItem(item.id) && meta === null) ||
+            (isTikTok && tiktok === null);
           const shownStatus = statusLoading
             ? 'setup_pending'
-            : realGoogle || realMeta
+            : realGoogle || realMeta || tiktokConnected
               ? 'connected'
-              : googlePending || metaPending
+              : googlePending || metaPending || tiktokPending
                 ? 'setup_pending'
                 : item.status;
           const shownLabel = statusLoading
             ? 'Checking…'
-            : realGoogle || realMeta
+            : realGoogle || realMeta || tiktokConnected
               ? 'Connected'
-              : googlePending || metaPending
-                ? 'Setup Baqi'
-                : item.statusLabel;
+              : tiktokPending
+                ? tiktok?.configured
+                  ? 'Setup Baqi'
+                  : 'Approval Pending — phase 2'
+                : googlePending || metaPending
+                  ? 'Setup Baqi'
+                  : item.statusLabel;
           const shownHandle = statusLoading
             ? ''
-            : realGoogle
-              ? realHandle(item.id)
-              : realMeta
-                ? metaHandle(item.id)
-                : googlePending
-                  ? 'Abhi connect nahi hua'
-                  : metaPending
-                    ? meta?.configured
-                      ? 'Abhi connect nahi hua'
-                      : 'Meta app setup baqi hai'
-                    : item.accountHandle;
+            : tiktokConnected
+              ? tiktok?.user?.username
+                ? `@${tiktok.user.username}`
+                : tiktok?.user?.displayName || 'TikTok connected'
+              : realGoogle
+                ? realHandle(item.id)
+                : realMeta
+                  ? metaHandle(item.id)
+                  : googlePending
+                    ? 'Abhi connect nahi hua'
+                    : metaPending
+                      ? meta?.configured
+                        ? 'Abhi connect nahi hua'
+                        : 'Meta app setup baqi hai'
+                      : tiktokPending
+                        ? tiktok?.configured
+                          ? tiktok?.tokenExpired
+                            ? 'Token expire — dobara Connect karein'
+                            : 'Abhi connect nahi hua'
+                          : 'TikTok app setup baqi hai'
+                        : item.accountHandle;
 
           return (
             <article key={item.id} className="card-surface p-6 flex flex-col justify-between gap-5">
@@ -213,7 +247,7 @@ export function IntegrationsView({
                       <Link2 className="w-3.5 h-3.5" />
                       Connect {item.name}
                     </a>
-                  ) : item.connected || realGoogle ? (
+                  ) : item.connected || realGoogle || tiktokConnected ? (
                     <button
                       type="button"
                       onClick={() => setManagingId(item.id)}
@@ -222,6 +256,14 @@ export function IntegrationsView({
                       <Settings2 className="w-3.5 h-3.5" />
                       Manage
                     </button>
+                  ) : isTikTokPending && tiktok?.configured ? (
+                    <a
+                      href="/api/auth/tiktok/start"
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      Connect TikTok
+                    </a>
                   ) : isTikTokPending ? (
                     <button
                       type="button"
@@ -285,7 +327,7 @@ export function IntegrationsView({
             </div>
 
             <div className="pt-4 border-t border-[#E6EBF1] flex flex-wrap items-center justify-between gap-2.5">
-              {managing.status === 'approval_pending' ? (
+              {managing.id === 'tiktok' && !tiktok?.configured ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -305,7 +347,16 @@ export function IntegrationsView({
                   <button
                     type="button"
                     onClick={async () => {
-                      if (isMetaItem(managing.id) && metaConnected) {
+                      if (managing.id === 'tiktok' && tiktok?.connected) {
+                        await fetch('/api/auth/tiktok/disconnect', { method: 'POST' }).catch(
+                          () => null
+                        );
+                        setTiktok({ configured: true, connected: false });
+                        onPushToast('TikTok disconnect ho gaya', undefined, 'info');
+                      } else if (managing.id === 'tiktok' && tiktok?.configured) {
+                        window.location.href = '/api/auth/tiktok/start';
+                        return;
+                      } else if (isMetaItem(managing.id) && metaConnected) {
                         await fetch('/api/auth/meta/disconnect', { method: 'POST' }).catch(
                           () => null
                         );
@@ -329,12 +380,12 @@ export function IntegrationsView({
                       setManagingId(null);
                     }}
                     className={`px-4 py-2.5 rounded-lg text-xs font-semibold min-h-[42px] border transition-colors ${
-                      managing.connected
+                      (managing.connected || (managing.id === 'tiktok' && tiktok?.connected))
                         ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
                         : 'border-[#16C784] bg-[#16C784] text-[#0A1128] hover:bg-[#12B074]'
                     }`}
                   >
-                    {managing.connected ? 'Disconnect Account' : `Connect ${managing.name}`}
+                    {(managing.connected || (managing.id === 'tiktok' && tiktok?.connected)) ? 'Disconnect Account' : `Connect ${managing.name}`}
                   </button>
                   <button
                     type="button"

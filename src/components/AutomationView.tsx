@@ -73,6 +73,8 @@ export function AutomationView({
     coverFileId?: string;
     title: string;
     caption: string;
+    platform?: 'youtube' | 'facebook';
+    pageId?: string;
   }) => void;
 }) {
   const [sectionTab, setSectionTab] = useState<'inbox' | 'rules'>('inbox');

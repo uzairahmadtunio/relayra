@@ -146,7 +146,7 @@ export function AppShell({
   const activeWorkspace =
     workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0];
 
-  // Scheduler checker: every 60s, publish due YouTube queue items that
+  // Scheduler checker: every 60s, publish due YouTube/Facebook queue items that
   // carry a Drive file. Ref-set + store claim prevent duplicates.
   const postsRef = useRef(posts);
   postsRef.current = posts;
@@ -159,7 +159,7 @@ export function AppShell({
       for (const post of postsRef.current) {
         if (
           post.status === 'scheduled' &&
-          post.platform === 'youtube' &&
+          (post.platform === 'youtube' || post.platform === 'facebook') &&
           post.driveFileId &&
           !post.publishAttemptedAt &&
           new Date(post.scheduledFor).getTime() <= now &&
