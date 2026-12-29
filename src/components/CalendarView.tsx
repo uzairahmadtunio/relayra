@@ -1,0 +1,319 @@
+import React, { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Clock, Plus, RotateCcw } from 'lucide-react';
+import { PLATFORM_META, PlatformIcon } from './BrandIcons';
+import { MediaThumbnail, StatusIndicator } from './UiPrimitives';
+import { formatDateKey } from '../store/seedData';
+import type { Project, QueuedPost } from '../types';
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+export function CalendarView({
+  posts,
+  projects,
+  onOpenComposerForDate,
+  onRetry,
+}: {
+  posts: QueuedPost[];
+  projects: Project[];
+  onOpenComposerForDate: (dateKey: string) => void;
+  onRetry: (id: string) => void;
+}) {
+  const today = useMemo(() => new Date(), []);
+  const todayKey = formatDateKey(today);
+  const [viewDate, setViewDate] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+  const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
+  const [projectFilter, setProjectFilter] = useState<string>('all');
+
+  const projectAccentMap = useMemo(() => {
+    const map = new Map<string, string>();
+    projects.forEach((p) => map.set(p.id, p.accentColor));
+    return map;
+  }, [projects]);
+
+  const visiblePosts = useMemo(
+    () =>
+      projectFilter === 'all'
+        ? posts
+        : posts.filter((post) => post.projectId === projectFilter),
+    [posts, projectFilter]
+  );
+
+  const postsByDate = useMemo(() => {
+    const map = new Map<string, QueuedPost[]>();
+    visiblePosts.forEach((post) => {
+      const list = map.get(post.dateKey) ?? [];
+      list.push(post);
+      map.set(post.dateKey, list);
+    });
+    return map;
+  }, [visiblePosts]);
+
+  const year = viewDate.getFullYear();
+  const month = viewDate.getMonth();
+  const firstDayIdx = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  const cells: { key: string; day: number | null }[] = [];
+  for (let i = 0; i < firstDayIdx; i++) {
+    cells.push({ key: `pad-${i}`, day: null });
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = formatDateKey(new Date(year, month, d));
+    cells.push({ key, day: d });
+  }
+
+  const monthLabel = viewDate.toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const selectedPosts = (postsByDate.get(selectedDateKey) ?? []).sort((a, b) =>
+    a.timeSlot.localeCompare(b.timeSlot)
+  );
+
+  const shiftMonth = (delta: number) => {
+    setViewDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0A1128]">
+            Calendar
+          </h1>
+          <p className="text-sm text-[#64748B] mt-1">
+            Live schedule across every project and platform. Click any day to inspect posts.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <select
+            value={projectFilter}
+            aria-label="Filter calendar by project"
+            onChange={(e) => setProjectFilter(e.target.value)}
+            className="rounded-lg border border-[#E6EBF1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0A1128] min-h-[42px]"
+          >
+            <option value="all">All projects</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => onOpenComposerForDate(selectedDateKey)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
+          >
+            <Plus className="w-4 h-4" />
+            Schedule for {selectedDateKey.slice(5)}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid xl:grid-cols-12 gap-6 items-start">
+        <div className="xl:col-span-8 card-surface overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#E6EBF1] flex items-center justify-between gap-4">
+            <h2 className="font-display text-lg font-bold text-[#0A1128]">{monthLabel}</h2>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewDate(new Date(today.getFullYear(), today.getMonth(), 1));
+                  setSelectedDateKey(todayKey);
+                }}
+                className="px-3 py-1.5 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-xs font-semibold text-[#0A1128] min-h-[36px]"
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => shiftMonth(-1)}
+                aria-label="Previous month"
+                className="p-2 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-[#0A1128] min-h-[36px] min-w-[36px] flex items-center justify-center"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => shiftMonth(1)}
+                aria-label="Next month"
+                className="p-2 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-[#0A1128] min-h-[36px] min-w-[36px] flex items-center justify-center"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-7 border-b border-[#E6EBF1] bg-[#F8FAFC]">
+            {WEEKDAYS.map((day) => (
+              <div
+                key={day}
+                className="px-1 sm:px-2 py-2.5 text-center text-[11px] font-semibold text-[#64748B]"
+              >
+                {day}
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 auto-rows-[minmax(76px,auto)] sm:auto-rows-[minmax(108px,auto)] bg-[#E6EBF1] gap-px">
+            {cells.map((cell) => {
+              if (!cell.day) {
+                return <div key={cell.key} className="bg-[#FAFBFD]" />;
+              }
+              const dayPosts = postsByDate.get(cell.key) ?? [];
+              const isToday = cell.key === todayKey;
+              const isSelected = cell.key === selectedDateKey;
+
+              return (
+                <button
+                  key={cell.key}
+                  type="button"
+                  onClick={() => setSelectedDateKey(cell.key)}
+                  className={`p-1.5 sm:p-2 text-left flex flex-col gap-1 transition-colors ${
+                    isSelected
+                      ? 'bg-[#E8F9F2]/60 ring-2 ring-inset ring-[#16C784]'
+                      : 'bg-white hover:bg-[#F8FAFC]'
+                  }`}
+                >
+                  <span
+                    className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold tabular-nums ${
+                      isToday ? 'bg-[#0A1128] text-white' : 'text-[#0A1128]'
+                    }`}
+                  >
+                    {cell.day}
+                  </span>
+
+                  <div className="space-y-1 w-full overflow-hidden">
+                    {dayPosts.slice(0, 3).map((post) => {
+                      const accent = projectAccentMap.get(post.projectId) ?? '#16C784';
+                      const chipBg =
+                        post.status === 'failed'
+                          ? 'bg-red-50 text-red-700 border-red-200'
+                          : post.status === 'published'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : post.status === 'publishing'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-[#F5F7FA] text-[#0A1128] border-[#E6EBF1]';
+                      return (
+                        <div
+                          key={post.id}
+                          className={`hidden sm:flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium truncate ${chipBg}`}
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: post.status === 'failed' ? '#DC2626' : accent }}
+                          />
+                          <span className="font-mono tabular-nums shrink-0">{post.timeSlot}</span>
+                          <span className="font-semibold shrink-0">
+                            {PLATFORM_META[post.platform].short}
+                          </span>
+                          <span className="truncate">{post.projectName}</span>
+                        </div>
+                      );
+                    })}
+                    {dayPosts.length > 0 && (
+                      <div className="sm:hidden flex flex-wrap gap-1 pt-0.5">
+                        {dayPosts.slice(0, 4).map((post) => (
+                          <span
+                            key={post.id}
+                            className="w-1.5 h-1.5 rounded-full"
+                            style={{
+                              backgroundColor:
+                                post.status === 'failed'
+                                  ? '#DC2626'
+                                  : projectAccentMap.get(post.projectId) ?? '#16C784',
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    {dayPosts.length > 3 && (
+                      <p className="hidden sm:block text-[10px] font-semibold text-[#64748B] pl-1 tabular-nums">
+                        +{dayPosts.length - 3} more
+                      </p>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="xl:col-span-4 card-surface overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#E6EBF1]">
+            <p className="text-xs font-medium text-[#16C784]">
+              {selectedDateKey === todayKey ? "Today's Schedule" : 'Selected Day Schedule'}
+            </p>
+            <h2 className="font-display text-lg font-bold text-[#0A1128] tabular-nums mt-0.5">
+              {selectedDateKey}
+            </h2>
+            <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
+              {selectedPosts.length} queued platform {selectedPosts.length === 1 ? 'entry' : 'entries'}
+            </p>
+          </div>
+
+          {selectedPosts.length === 0 ? (
+            <div className="p-8 text-center space-y-3">
+              <p className="text-sm font-semibold text-[#0A1128]">No posts scheduled</p>
+              <p className="text-xs text-[#64748B]">
+                {projectFilter !== 'all'
+                  ? 'Try switching to All projects or schedule a release for this day.'
+                  : 'Fill this open day by scheduling a post in Composer.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenComposerForDate(selectedDateKey)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold min-h-[38px]"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Schedule Post
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-[#E6EBF1]">
+              {selectedPosts.map((post) => (
+                <div key={post.id} className="p-4 space-y-2.5 hover:bg-[#F8FAFC] transition-colors">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#0A1128] tabular-nums">
+                      <Clock className="w-3.5 h-3.5 text-[#16C784]" />
+                      {post.timeSlot}
+                    </span>
+                    <StatusIndicator status={post.status} />
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <MediaThumbnail src={post.thumbnail} alt={post.title} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[#0A1128] truncate">{post.title}</p>
+                      <div className="flex items-center gap-2 text-xs text-[#64748B] mt-0.5">
+                        <span className="truncate">{post.projectName}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1">
+                          <PlatformIcon
+                            platform={post.platform}
+                            className={`w-3.5 h-3.5 ${PLATFORM_META[post.platform].iconColor}`}
+                          />
+                          {PLATFORM_META[post.platform].label}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  {post.status === 'failed' && (
+                    <button
+                      type="button"
+                      onClick={() => onRetry(post.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A1128] text-white text-xs font-semibold min-h-[34px]"
+                    >
+                      <RotateCcw className="w-3 h-3 text-[#16C784]" />
+                      Retry {PLATFORM_META[post.platform].label}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

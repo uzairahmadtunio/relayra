@@ -1,0 +1,278 @@
+export type Platform = 'youtube' | 'instagram' | 'facebook' | 'tiktok';
+
+export type AppView =
+  | 'landing'
+  | 'auth'
+  | 'dashboard'
+  | 'content'
+  | 'library'
+  | 'composer'
+  | 'calendar'
+  | 'queue'
+  | 'analytics'
+  | 'automation'
+  | 'team'
+  | 'integrations'
+  | 'settings';
+
+export type SettingsTab = 'profile' | 'billing' | 'notifications' | 'workspace';
+
+export type PostStatus = 'scheduled' | 'publishing' | 'published' | 'failed' | 'draft';
+
+export type InboxPackageStatus =
+  | 'detected'
+  | 'processing'
+  | 'needs_review'
+  | 'ready'
+  | 'approved'
+  | 'scheduled'
+  | 'publishing'
+  | 'published'
+  | 'rejected';
+
+export type TeamRole = 'Owner' | 'Admin' | 'Manager' | 'Editor' | 'Viewer';
+
+export type IntegrationStatus = 'connected' | 'setup_pending' | 'approval_pending';
+
+export interface Workspace {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface Project {
+  id: string;
+  workspaceId?: string;
+  name: string;
+  slug: string;
+  description: string;
+  platforms: Platform[];
+  totalSets: number;
+  publishedSets: number;
+  nextVideoNumber: number;
+  paddingDigits: number;
+  postingTimes: string[];
+  active: boolean;
+  driveFolder: string;
+  driveSubfolders?: {
+    videos: string;
+    covers: string;
+    captions: string;
+  };
+  accentColor: string;
+  thumbnail: string;
+  defaultCaptionFooter: string;
+  timezone: string;
+}
+
+export interface QueuedPost {
+  id: string;
+  packageKey: string;
+  packageId?: string;
+  projectId: string;
+  projectName: string;
+  videoNumber: number;
+  assetCode: string;
+  title: string;
+  caption: string;
+  platform: Platform;
+  platforms: Platform[];
+  scheduledFor: string;
+  dateKey: string;
+  timeSlot: string;
+  status: PostStatus;
+  thumbnail: string;
+  source: 'drive-auto' | 'inbox-approved' | 'manual';
+  errorMessage?: string;
+  views?: number;
+  engagement?: number;
+}
+
+export interface DraftPost {
+  id: string;
+  projectId: string;
+  projectName: string;
+  title: string;
+  caption: string;
+  platforms: Platform[];
+  date: string;
+  time: string;
+  thumbnail: string;
+  updatedAt: string;
+}
+
+export interface DriveFolderMonitor {
+  id: string;
+  projectId: string;
+  projectName: string;
+  path: string;
+  subfolders: {
+    videos: number;
+    covers: number;
+    captions: number;
+  };
+  lastSyncedAt: string;
+  status: 'synced' | 'syncing' | 'attention';
+}
+
+export interface DriveDetection {
+  id: string;
+  projectId: string;
+  projectName: string;
+  assetCode: string;
+  timestamp: string;
+  fileName: string;
+  fileType: 'video' | 'cover' | 'caption';
+  action: string;
+}
+
+export interface SmartInboxPackage {
+  id: string;
+  packageKey: string;
+  projectId: string;
+  projectName: string;
+  assetCode: string;
+  thumbnail: string;
+  title: string;
+  captionPreview: string;
+  hasVideo: boolean;
+  hasCover: boolean;
+  hasCaption: boolean;
+  videoFile?: string;
+  coverFile?: string;
+  captionFile?: string;
+  detectedAt: string;
+  status: InboxPackageStatus;
+  approved: boolean;
+  scheduledDate?: string;
+  scheduledTime?: string;
+  scheduledPlatforms?: Platform[];
+  rejectReason?: string;
+}
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  email: string;
+  role: TeamRole;
+  avatar?: string;
+  initials: string;
+  projectsAccess: string[];
+  lastActive: string;
+  status: 'active' | 'pending';
+}
+
+export interface IntegrationItem {
+  id: 'youtube' | 'instagram' | 'facebook' | 'tiktok' | 'google-drive';
+  name: string;
+  category: string;
+  description: string;
+  status: IntegrationStatus;
+  statusLabel: string;
+  urduNote: string;
+  connected: boolean;
+  accountHandle: string;
+  lastSynced: string;
+  linkedProjects: number;
+  permissions: string[];
+}
+
+export interface ActivityEvent {
+  id: string;
+  actor: string;
+  action: string;
+  target: string;
+  timestamp: string;
+  type: 'publish' | 'drive' | 'schedule' | 'team' | 'project';
+}
+
+export interface ToastMessage {
+  id: string;
+  title: string;
+  description?: string;
+  variant: 'success' | 'info' | 'warning' | 'error';
+}
+
+export interface AutomationConfig {
+  connectedEmail: string;
+  autoDetect: boolean;
+  requireApproval: boolean;
+  autoAssignSlots: boolean;
+  notifyMissingAssets: boolean;
+  pollingIntervalMinutes: number;
+}
+
+export interface NotificationSettings {
+  missingAssets: boolean;
+  failedPublishes: boolean;
+  weeklyDigest: boolean;
+  inboxApprovals: boolean;
+}
+
+export type PlanTier = 'Free' | 'Creator' | 'Pro' | 'Agency';
+
+export interface BillingState {
+  plan: PlanTier;
+  renewalDate: string;
+  postsLimit: number;
+  storageLimitGb: number;
+  teamLimit: number;
+}
+
+export interface UserProfile {
+  name: string;
+  email: string;
+  role: TeamRole;
+  avatar: string;
+  workspaceName: string;
+  timezone: string;
+  isAuthenticated: boolean;
+}
+
+export interface AutomationRule {
+  id: string;
+  title: string;
+  trigger: string;
+  action: string;
+  description: string;
+  enabled: boolean;
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  detail: string;
+  timestamp: string;
+  read: boolean;
+  type: 'info' | 'success' | 'warning';
+}
+
+export interface LocalAuthAccount {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
+export interface RelayraState {
+  user: UserProfile;
+  workspaces: Workspace[];
+  activeWorkspaceId: string;
+  projects: Project[];
+  posts: QueuedPost[];
+  drafts: DraftPost[];
+  folders: DriveFolderMonitor[];
+  detections: DriveDetection[];
+  inbox: SmartInboxPackage[];
+  team: TeamMember[];
+  integrations: IntegrationItem[];
+  activities: ActivityEvent[];
+  automation: AutomationConfig;
+  automationRules: AutomationRule[];
+  notifications: NotificationSettings;
+  notificationItems: NotificationItem[];
+  billing: BillingState;
+  onboardingCompleted: boolean;
+  lastUpdated: string;
+}

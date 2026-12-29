@@ -1,0 +1,923 @@
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Clock,
+  Folder,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Search,
+  SkipForward,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { PLATFORM_META, PlatformIcon } from './BrandIcons';
+import { MediaThumbnail, Modal, SwitchToggle } from './UiPrimitives';
+import { formatAssetCode } from '../store/seedData';
+import type { Platform, Project } from '../types';
+
+const ALL_PLATFORMS: Platform[] = ['youtube', 'instagram', 'facebook', 'tiktok'];
+
+export function CreateProjectWizardModal({
+  open,
+  onClose,
+  onCreate,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreate: (payload: {
+    name: string;
+    description: string;
+    platforms: Platform[];
+    totalSets: number;
+    nextVideoNumber: number;
+    postingTimes: string[];
+    driveFolder: string;
+    driveSubfolders: { videos: string; covers: string; captions: string };
+  }) => void;
+}) {
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [platforms, setPlatforms] = useState<Platform[]>(['youtube', 'instagram']);
+  const [driveFolder, setDriveFolder] = useState('/RELAYRA/New Brand');
+  const [videosDir, setVideosDir] = useState('Videos');
+  const [coversDir, setCoversDir] = useState('Covers');
+  const [captionsDir, setCaptionsDir] = useState('Captions');
+  const [totalSets, setTotalSets] = useState(120);
+  const [nextVideoNumber, setNextVideoNumber] = useState(1);
+  const [postingTimes, setPostingTimes] = useState<string[]>(['13:00', '19:30']);
+  const [timeInput, setTimeInput] = useState('21:00');
+  const [error, setError] = useState('');
+
+  const reset = () => {
+    setStep(1);
+    setName('');
+    setDescription('');
+    setPlatforms(['youtube', 'instagram']);
+    setDriveFolder('/RELAYRA/New Brand');
+    setVideosDir('Videos');
+    setCoversDir('Covers');
+    setCaptionsDir('Captions');
+    setTotalSets(120);
+    setNextVideoNumber(1);
+    setPostingTimes(['13:00', '19:30']);
+    setError('');
+  };
+
+  const togglePlatform = (pl: Platform) => {
+    setPlatforms((prev) =>
+      prev.includes(pl) ? prev.filter((item) => item !== pl) : [...prev, pl]
+    );
+  };
+
+  const addSlot = () => {
+    if (!timeInput || postingTimes.includes(timeInput)) return;
+    setPostingTimes((prev) => [...prev, timeInput].sort());
+  };
+
+  const handleNext = () => {
+    if (step === 1) {
+      if (name.trim().length < 2) {
+        setError('Enter a project name to continue.');
+        return;
+      }
+      if (platforms.length === 0) {
+        setError('Select at least one publishing platform.');
+        return;
+      }
+      setError('');
+      setDriveFolder(`/RELAYRA/${name.trim()}`);
+      setStep(2);
+    } else if (step === 2) {
+      if (!videosDir.trim() || !coversDir.trim() || !captionsDir.trim()) {
+        setError('Enter folder names for Videos, Covers, and Captions.');
+        return;
+      }
+      setError('');
+      setStep(3);
+    } else {
+      if (postingTimes.length === 0) {
+        setError('Add at least one daily posting time.');
+        return;
+      }
+      onCreate({
+        name: name.trim(),
+        description: description.trim(),
+        platforms,
+        totalSets: Math.max(1, totalSets),
+        nextVideoNumber: Math.max(1, Math.min(totalSets, nextVideoNumber)),
+        postingTimes,
+        driveFolder: driveFolder.trim() || `/RELAYRA/${name.trim()}`,
+        driveSubfolders: {
+          videos: videosDir.trim() || 'Videos',
+          covers: coversDir.trim() || 'Covers',
+          captions: captionsDir.trim() || 'Captions',
+        },
+      });
+      reset();
+      onClose();
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => {
+        reset();
+        onClose();
+      }}
+      title="Create Content Project"
+      subtitle={`Step ${step} of 3 — ${
+        step === 1
+          ? 'Identity & target platforms'
+          : step === 2
+          ? 'Drive folders & set numbering'
+          : 'Daily publishing slots'
+      }`}
+      maxWidth="max-w-xl"
+    >
+      <div className="grid grid-cols-3 gap-2 mb-6">
+        {[
+          { num: 1, label: 'Platforms' },
+          { num: 2, label: 'Drive Folders' },
+          { num: 3, label: 'Schedule' },
+        ].map((s) => (
+          <div key={s.num} className="space-y-1.5">
+            <div
+              className={`h-1.5 rounded-full transition-colors ${
+                step >= s.num ? 'bg-[#16C784]' : 'bg-slate-200'
+              }`}
+            />
+            <p
+              className={`text-xs font-medium ${
+                step === s.num ? 'text-[#0A1128]' : 'text-[#64748B]'
+              }`}
+            >
+              {s.num}. {s.label}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {step === 1 && (
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+              Project name
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Apex Creative"
+              className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm text-[#0A1128] min-h-[44px]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+              Description
+            </label>
+            <textarea
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Short summary of content format and audience."
+              className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm text-[#0A1128]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#0A1128] mb-2">
+              Connected platforms
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              {ALL_PLATFORMS.map((pl) => {
+                const selected = platforms.includes(pl);
+                return (
+                  <button
+                    key={pl}
+                    type="button"
+                    onClick={() => togglePlatform(pl)}
+                    className={`flex items-center justify-between gap-2 px-3.5 py-3 rounded-lg border text-sm font-medium transition-colors min-h-[44px] ${
+                      selected
+                        ? 'border-[#16C784] bg-[#E8F9F2] text-[#0A1128]'
+                        : 'border-[#E6EBF1] bg-white text-[#64748B] hover:border-slate-300'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <PlatformIcon
+                        platform={pl}
+                        className={`w-4 h-4 ${PLATFORM_META[pl].iconColor}`}
+                      />
+                      {PLATFORM_META[pl].label}
+                    </span>
+                    {selected && <Check className="w-4 h-4 text-[#0F9D68]" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+              Google Drive root folder
+            </label>
+            <input
+              type="text"
+              value={driveFolder}
+              onChange={(e) => setDriveFolder(e.target.value)}
+              className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm font-mono text-[#0A1128] min-h-[44px]"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+                Videos folder
+              </label>
+              <input
+                type="text"
+                value={videosDir}
+                onChange={(e) => setVideosDir(e.target.value)}
+                className="w-full rounded-lg border border-[#E6EBF1] px-3 py-2 text-xs font-mono text-[#0A1128] min-h-[42px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+                Covers folder
+              </label>
+              <input
+                type="text"
+                value={coversDir}
+                onChange={(e) => setCoversDir(e.target.value)}
+                className="w-full rounded-lg border border-[#E6EBF1] px-3 py-2 text-xs font-mono text-[#0A1128] min-h-[42px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+                Captions folder
+              </label>
+              <input
+                type="text"
+                value={captionsDir}
+                onChange={(e) => setCaptionsDir(e.target.value)}
+                className="w-full rounded-lg border border-[#E6EBF1] px-3 py-2 text-xs font-mono text-[#0A1128] min-h-[42px]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+                Total sets
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={totalSets}
+                onChange={(e) => setTotalSets(Number(e.target.value))}
+                className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm tabular-nums text-[#0A1128] min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+                Next set #
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={nextVideoNumber}
+                onChange={(e) => setNextVideoNumber(Number(e.target.value))}
+                className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm tabular-nums text-[#0A1128] min-h-[44px]"
+              />
+            </div>
+          </div>
+
+          <div className="rounded-lg bg-[#F5F7FA] border border-[#E6EBF1] p-3.5 text-xs text-[#64748B]">
+            First queued set matches{' '}
+            <span className="font-mono font-semibold text-[#0A1128]">
+              {videosDir}/{formatAssetCode(nextVideoNumber)}.mp4
+            </span>
+            ,{' '}
+            <span className="font-mono font-semibold text-[#0A1128]">
+              {coversDir}/{formatAssetCode(nextVideoNumber)}.jpg
+            </span>
+            , and{' '}
+            <span className="font-mono font-semibold text-[#0A1128]">
+              {captionsDir}/{formatAssetCode(nextVideoNumber)}.txt
+            </span>
+            .
+          </div>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#0A1128] mb-2">
+              Daily posting time slots
+            </label>
+            <div className="flex flex-wrap gap-2 mb-3">
+              {postingTimes.map((slot) => (
+                <span
+                  key={slot}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A1128] text-white text-xs font-mono tabular-nums"
+                >
+                  {slot}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPostingTimes((prev) => prev.filter((item) => item !== slot))
+                    }
+                    aria-label={`Remove ${slot}`}
+                    className="text-slate-400 hover:text-white"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="time"
+                value={timeInput}
+                onChange={(e) => setTimeInput(e.target.value)}
+                className="rounded-lg border border-[#E6EBF1] px-3 py-2 text-sm font-mono tabular-nums min-h-[44px]"
+              />
+              <button
+                type="button"
+                onClick={addSlot}
+                className="px-4 py-2 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-xs font-semibold text-[#0A1128] min-h-[44px]"
+              >
+                Add slot
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-lg bg-[#E8F9F2] border border-[#16C784]/30 p-4 text-xs text-[#0A1128] leading-relaxed">
+            Creating this project generates the next 14 days of queued posts across{' '}
+            {platforms.length} platform(s) and monitors{' '}
+            <span className="font-mono font-semibold">{driveFolder}</span>.
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <p className="mt-4 text-xs font-medium text-red-600" role="alert">
+          {error}
+        </p>
+      )}
+
+      <div className="mt-6 pt-5 border-t border-[#E6EBF1] flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            if (step === 1) {
+              reset();
+              onClose();
+            } else {
+              setStep((step - 1) as 1 | 2);
+            }
+          }}
+          className="px-4 py-2.5 rounded-lg border border-[#E6EBF1] text-sm font-medium text-[#0A1128] hover:bg-slate-50 min-h-[44px]"
+        >
+          {step === 1 ? 'Cancel' : 'Back'}
+        </button>
+        <button
+          type="button"
+          onClick={handleNext}
+          className="px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold transition-colors min-h-[44px]"
+        >
+          {step === 3 ? 'Create Project' : 'Continue'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export function ContentProjectsView({
+  projects,
+  onToggleActive,
+  onSkipNext,
+  onUpdateProject,
+  onDeleteProject,
+  onOpenWizard,
+}: {
+  projects: Project[];
+  onToggleActive: (id: string) => void;
+  onSkipNext: (id: string) => void;
+  onUpdateProject: (id: string, updates: Partial<Project>) => void;
+  onDeleteProject: (id: string) => void;
+  onOpenWizard: () => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<'all' | 'active' | 'paused' | 'low-stock'>('all');
+  const [editing, setEditing] = useState<Project | null>(null);
+  const [deleting, setDeleting] = useState<Project | null>(null);
+
+  // Edit form fields
+  const [editName, setEditName] = useState('');
+  const [editTotalSets, setEditTotalSets] = useState(100);
+  const [editNext, setEditNext] = useState(1);
+  const [editSlots, setEditSlots] = useState('');
+  const [editFolder, setEditFolder] = useState('');
+  const [editPlatforms, setEditPlatforms] = useState<Platform[]>([]);
+
+  const getStockInfo = (project: Project) => {
+    const remaining = Math.max(0, project.totalSets - project.publishedSets);
+    const pctRemaining = project.totalSets > 0 ? Math.round((remaining / project.totalSets) * 100) : 0;
+    const dailyRate = Math.max(1, project.postingTimes.length);
+    const daysLeft = project.postingTimes.length > 0 ? Math.floor(remaining / dailyRate) : 0;
+    const isLowStock = daysLeft < 7;
+    const upcomingSets: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const n = project.nextVideoNumber + i;
+      if (n > project.totalSets) break;
+      upcomingSets.push(`#${formatAssetCode(n, project.paddingDigits)}`);
+    }
+    return { remaining, pctRemaining, daysLeft, isLowStock, upcomingSets };
+  };
+
+  const filtered = projects.filter((p) => {
+    const q = search.toLowerCase();
+    const matchesSearch =
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      p.description.toLowerCase().includes(q) ||
+      p.driveFolder.toLowerCase().includes(q);
+    const { isLowStock } = getStockInfo(p);
+    const matchesFilter =
+      filter === 'all' ||
+      (filter === 'active' && p.active) ||
+      (filter === 'paused' && !p.active) ||
+      (filter === 'low-stock' && isLowStock);
+    return matchesSearch && matchesFilter;
+  });
+
+  const openEdit = (project: Project) => {
+    setEditing(project);
+    setEditName(project.name);
+    setEditTotalSets(project.totalSets);
+    setEditNext(project.nextVideoNumber);
+    setEditSlots(project.postingTimes.join(', '));
+    setEditFolder(project.driveFolder);
+    setEditPlatforms(project.platforms);
+  };
+
+  const saveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    const parsedSlots = editSlots
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => /^\d{2}:\d{2}$/.test(s));
+    const safeTotal = Math.max(1, editTotalSets);
+    onUpdateProject(editing.id, {
+      name: editName.trim() || editing.name,
+      totalSets: safeTotal,
+      nextVideoNumber: Math.max(1, Math.min(safeTotal, editNext)),
+      postingTimes: parsedSlots.length > 0 ? parsedSlots : editing.postingTimes,
+      driveFolder: editFolder.trim() || editing.driveFolder,
+      platforms: editPlatforms.length > 0 ? editPlatforms : editing.platforms,
+    });
+    setEditing(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0A1128]">
+            Content Projects
+          </h1>
+          <p className="text-sm text-[#64748B] mt-1">
+            Full CRUD management with stock intelligence, low-stock alerts (&lt;7 days), and next 5
+            upcoming set previews.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenWizard}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold transition-colors min-h-[44px] self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4" />
+          Create Project
+        </button>
+      </div>
+
+      {/* Search + Filter Toolbar */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search projects by name or folder..."
+            className="w-full rounded-lg border border-[#E6EBF1] bg-white pl-10 pr-4 py-2 text-sm text-[#0A1128] min-h-[42px]"
+          />
+        </div>
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start">
+          {([
+            { id: 'all', label: 'All' },
+            { id: 'active', label: 'Active' },
+            { id: 'paused', label: 'Paused' },
+            { id: 'low-stock', label: 'Low Stock' },
+          ] as const).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilter(tab.id)}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[34px] whitespace-nowrap ${
+                filter === tab.id
+                  ? tab.id === 'low-stock'
+                    ? 'bg-white text-amber-800 shadow-xs'
+                    : 'bg-white text-[#0A1128] shadow-xs'
+                  : 'text-[#64748B] hover:text-[#0A1128]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Project Cards Grid */}
+      {filtered.length === 0 ? (
+        <div className="card-surface p-12 text-center space-y-3">
+          <p className="font-display text-lg font-bold text-[#0A1128]">No matching projects</p>
+          <p className="text-sm text-[#64748B]">
+            Adjust your search or create a new project to start scheduling.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenWizard}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#16C784] text-[#0A1128] text-xs font-semibold min-h-[40px]"
+          >
+            <Plus className="w-4 h-4" />
+            Create Project
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+          {filtered.map((project) => {
+            const { remaining, pctRemaining, daysLeft, isLowStock, upcomingSets } =
+              getStockInfo(project);
+            const nextCode = formatAssetCode(project.nextVideoNumber, project.paddingDigits);
+            const subfolders = project.driveSubfolders || {
+              videos: 'Videos',
+              covers: 'Covers',
+              captions: 'Captions',
+            };
+
+            return (
+              <article
+                key={project.id}
+                className="card-surface card-surface-hover overflow-hidden flex flex-col"
+              >
+                <div className="p-6 flex flex-col gap-5 flex-1">
+                  {/* Top Row */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-start gap-4 min-w-0">
+                      <MediaThumbnail
+                        src={project.thumbnail}
+                        alt={project.name}
+                        className="w-18 h-12 rounded-lg object-cover"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="font-display text-lg font-bold text-[#0A1128] truncate">
+                            {project.name}
+                          </h2>
+                          {isLowStock && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                              <AlertTriangle className="w-3 h-3" />
+                              Low stock ({daysLeft}d)
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          {project.platforms.map((pl) => (
+                            <span
+                              key={pl}
+                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold ${PLATFORM_META[pl].chipClass}`}
+                            >
+                              <PlatformIcon platform={pl} className="w-3 h-3" />
+                              {PLATFORM_META[pl].label}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-xs font-medium hidden sm:inline ${
+                          project.active ? 'text-[#0F9D68]' : 'text-[#64748B]'
+                        }`}
+                      >
+                        {project.active ? 'Active' : 'Paused'}
+                      </span>
+                      <SwitchToggle
+                        checked={project.active}
+                        onChange={() => onToggleActive(project.id)}
+                        label={`Toggle ${project.name} automation`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Stock Intelligence Bar */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-[#0A1128]">
+                        {remaining} sets remaining ·{' '}
+                        <span className={isLowStock ? 'text-amber-800 font-bold' : 'text-[#0F9D68] font-semibold'}>
+                          {daysLeft} days of stock left
+                        </span>
+                      </span>
+                      <span className="tabular-nums text-[#64748B]">
+                        {remaining} / {project.totalSets} ({pctRemaining}%)
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          isLowStock
+                            ? 'bg-amber-500'
+                            : project.active
+                            ? 'bg-[#16C784]'
+                            : 'bg-slate-400'
+                        }`}
+                        style={{ width: `${pctRemaining}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Upcoming 5 Sets Intelligence */}
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-[#64748B] font-medium">Next 5 sets:</span>
+                    {upcomingSets.length > 0 ? (
+                      upcomingSets.map((code, idx) => (
+                        <span
+                          key={code}
+                          className={`font-mono px-2 py-0.5 rounded-md tabular-nums ${
+                            idx === 0
+                              ? 'bg-[#0A1128] text-[#16C784] font-bold'
+                              : 'bg-[#F5F7FA] text-[#334155] border border-[#E6EBF1]'
+                          }`}
+                        >
+                          {code}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-amber-700 font-medium">Out of stock</span>
+                    )}
+                  </div>
+
+                  {/* Key Operational Details */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-4 border-t border-[#E6EBF1] text-xs">
+                    <div>
+                      <p className="text-[#64748B]">Next set</p>
+                      <p className="mt-1 font-mono text-sm font-bold text-[#0A1128] tabular-nums">
+                        #{nextCode}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[#64748B] flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        Posting times
+                      </p>
+                      <p className="mt-1 font-mono font-semibold text-[#0A1128] tabular-nums">
+                        {project.postingTimes.join(' · ')}
+                      </p>
+                    </div>
+                    <div className="col-span-2 sm:col-span-1">
+                      <p className="text-[#64748B] flex items-center gap-1">
+                        <Folder className="w-3 h-3" />
+                        Subfolders
+                      </p>
+                      <p className="mt-1 font-mono text-[#334155] truncate">
+                        {subfolders.videos} / {subfolders.covers} / {subfolders.captions}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Action Footer */}
+                <div className="px-6 py-3 bg-[#F8FAFC] border-t border-[#E6EBF1] flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onToggleActive(project.id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#0A1128] hover:bg-white border border-transparent hover:border-[#E6EBF1] transition-colors min-h-[38px]"
+                  >
+                    {project.active ? (
+                      <>
+                        <Pause className="w-3.5 h-3.5 text-slate-600" />
+                        Pause
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5 text-[#16C784]" />
+                        Resume
+                      </>
+                    )}
+                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onSkipNext(project.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#0A1128] bg-white border border-[#E6EBF1] hover:border-slate-300 transition-colors min-h-[38px]"
+                    >
+                      <SkipForward className="w-3.5 h-3.5" />
+                      Skip #{nextCode}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(project)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#0A1128] bg-white border border-[#E6EBF1] hover:border-slate-300 transition-colors min-h-[38px]"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleting(project)}
+                      aria-label={`Delete ${project.name}`}
+                      className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-100 transition-colors min-h-[38px] min-w-[38px] inline-flex items-center justify-center"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Edit Project Modal */}
+      <Modal
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title={`Edit ${editing?.name ?? 'Project'}`}
+        subtitle="Changes persist in localStorage and refresh your 14-day queue."
+      >
+        <form onSubmit={saveEdit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+              Project name
+            </label>
+            <input
+              type="text"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm min-h-[44px]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+              Google Drive root folder
+            </label>
+            <input
+              type="text"
+              value={editFolder}
+              onChange={(e) => setEditFolder(e.target.value)}
+              className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm font-mono min-h-[44px]"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+                Total sets
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={editTotalSets}
+                onChange={(e) => setEditTotalSets(Number(e.target.value))}
+                className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm tabular-nums min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+                Next set #
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={editTotalSets}
+                value={editNext}
+                onChange={(e) => setEditNext(Number(e.target.value))}
+                className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm tabular-nums min-h-[44px]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+              Posting times (comma-separated HH:mm)
+            </label>
+            <input
+              type="text"
+              value={editSlots}
+              onChange={(e) => setEditSlots(e.target.value)}
+              placeholder="13:00, 17:30, 21:30"
+              className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[44px]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#0A1128] mb-2">
+              Platforms
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {ALL_PLATFORMS.map((pl) => {
+                const selected = editPlatforms.includes(pl);
+                return (
+                  <button
+                    key={pl}
+                    type="button"
+                    onClick={() =>
+                      setEditPlatforms((prev) =>
+                        prev.includes(pl) ? prev.filter((x) => x !== pl) : [...prev, pl]
+                      )
+                    }
+                    className={`flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-semibold min-h-[40px] ${
+                      selected
+                        ? 'border-[#16C784] bg-[#E8F9F2] text-[#0A1128]'
+                        : 'border-[#E6EBF1] text-[#64748B]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <PlatformIcon
+                        platform={pl}
+                        className={`w-3.5 h-3.5 ${PLATFORM_META[pl].iconColor}`}
+                      />
+                      {PLATFORM_META[pl].label}
+                    </span>
+                    {selected && <Check className="w-3.5 h-3.5 text-[#0F9D68]" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="pt-4 border-t border-[#E6EBF1] flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="px-4 py-2.5 rounded-lg border border-[#E6EBF1] text-sm font-medium text-[#0A1128] min-h-[44px]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold min-h-[44px]"
+            >
+              Save Changes
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        open={Boolean(deleting)}
+        onClose={() => setDeleting(null)}
+        title={`Delete "${deleting?.name ?? ''}"?`}
+        subtitle="This removes the project, its Drive monitor, and its auto-scheduled queue items."
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[#475569] leading-relaxed">
+            This action cannot be undone. Are you sure you want to permanently remove{' '}
+            <span className="font-semibold text-[#0A1128]">{deleting?.name}</span> from your
+            workspace?
+          </p>
+          <div className="pt-4 border-t border-[#E6EBF1] flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={() => setDeleting(null)}
+              className="px-4 py-2.5 rounded-lg border border-[#E6EBF1] text-sm font-medium min-h-[44px]"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (deleting) onDeleteProject(deleting.id);
+                setDeleting(null);
+              }}
+              className="px-5 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold min-h-[44px]"
+            >
+              Delete Project
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

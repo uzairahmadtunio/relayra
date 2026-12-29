@@ -1,0 +1,389 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { AppShell } from './components/AppShell';
+import { AnalyticsView } from './components/AnalyticsView';
+import { AuthScreen } from './components/AuthScreen';
+import { AutomationView } from './components/AutomationView';
+import { CalendarView } from './components/CalendarView';
+import { ComposerView } from './components/ComposerView';
+import { ContentLibraryView } from './components/ContentLibraryView';
+import {
+  ContentProjectsView,
+  CreateProjectWizardModal,
+} from './components/ContentProjectsView';
+import { DashboardView } from './components/DashboardView';
+import { IntegrationsView } from './components/IntegrationsView';
+import { LandingPage } from './components/LandingPage';
+import { OnboardingModal } from './components/OnboardingModal';
+import { QueueView } from './components/QueueView';
+import { SettingsBillingView } from './components/SettingsBillingView';
+import { TeamView } from './components/TeamView';
+import { ToastViewport, ViewSkeleton } from './components/UiPrimitives';
+import { DEFAULT_WORKSPACE_ID } from './store/seedData';
+import { useRelayraStore } from './store/useRelayraStore';
+import type { AppView, SettingsTab } from './types';
+
+export default function App() {
+  const {
+    state,
+    toasts,
+    dismissToast,
+    pushToast,
+    toggleProjectActive,
+    skipNextVideo,
+    updateProject,
+    createProject,
+    deleteProject,
+    createManualPost,
+    saveDraft,
+    deleteDraft,
+    markPostPublished,
+    retryPost,
+    deletePost,
+    updateAutomation,
+    toggleAutomationRule,
+    approveInboxPackage,
+    rejectInboxPackage,
+    fixInboxPackage,
+    setInboxPackageStatus,
+    runDriveScan,
+    inviteTeamMember,
+    updateMemberRole,
+    removeTeamMember,
+    toggleIntegration,
+    disconnectAllAccounts,
+    updateNotifications,
+    markNotificationRead,
+    markAllNotificationsRead,
+    upgradePlan,
+    updateUserProfile,
+    switchWorkspace,
+    createWorkspace,
+    renameWorkspace,
+    authenticateLocalUser,
+    signOutUser,
+    completeOnboarding,
+    resetDemoData,
+  } = useRelayraStore();
+
+  const [view, setView] = useState<AppView>('dashboard');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('workspace');
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [composerInitialDate, setComposerInitialDate] = useState<string | undefined>(undefined);
+  const [visitedViews, setVisitedViews] = useState<Set<AppView>>(() => new Set());
+  const [viewLoading, setViewLoading] = useState(true);
+
+  useEffect(() => {
+    if (view === 'landing' || view === 'auth') {
+      setViewLoading(false);
+      return;
+    }
+    if (visitedViews.has(view)) {
+      setViewLoading(false);
+      return;
+    }
+    setViewLoading(true);
+    const timer = window.setTimeout(() => {
+      setViewLoading(false);
+      setVisitedViews((prev) => {
+        const next = new Set(prev);
+        next.add(view);
+        return next;
+      });
+    }, 160);
+    return () => window.clearTimeout(timer);
+  }, [view, visitedViews]);
+
+  // Scope projects and derived data by the active workspace
+  const wsProjects = useMemo(
+    () =>
+      state.projects.filter(
+        (p) => (p.workspaceId || DEFAULT_WORKSPACE_ID) === state.activeWorkspaceId
+      ),
+    [state.projects, state.activeWorkspaceId]
+  );
+  const wsProjectIds = useMemo(() => new Set(wsProjects.map((p) => p.id)), [wsProjects]);
+  const wsPosts = useMemo(
+    () => state.posts.filter((p) => wsProjectIds.has(p.projectId)),
+    [state.posts, wsProjectIds]
+  );
+  const wsInbox = useMemo(
+    () => state.inbox.filter((i) => wsProjectIds.has(i.projectId)),
+    [state.inbox, wsProjectIds]
+  );
+  const wsFolders = useMemo(
+    () => state.folders.filter((f) => wsProjectIds.has(f.projectId)),
+    [state.folders, wsProjectIds]
+  );
+  const wsDetections = useMemo(
+    () => state.detections.filter((d) => wsProjectIds.has(d.projectId)),
+    [state.detections, wsProjectIds]
+  );
+  const wsDrafts = useMemo(
+    () => state.drafts.filter((d) => wsProjectIds.has(d.projectId)),
+    [state.drafts, wsProjectIds]
+  );
+
+  const failedCount = wsPosts.filter((p) => p.status === 'failed').length;
+  const attentionCount = wsInbox.filter(
+    (i) => !i.hasVideo || !i.hasCover || !i.hasCaption || i.status === 'needs_review'
+  ).length;
+  const postsUsed = state.posts.length;
+  const totalIndexedSets = state.projects.reduce((sum, p) => sum + p.totalSets, 0);
+  const storageUsedGb = Math.max(1, Math.round(totalIndexedSets * 0.14));
+  const teamUsed = state.team.length;
+  const connectedAccountsCount = state.integrations.filter((i) => i.connected).length;
+
+  const openSettingsTab = (tab: SettingsTab) => {
+    setSettingsTab(tab);
+    setView('settings');
+  };
+
+  const openComposerForDate = (dateKey: string) => {
+    setComposerInitialDate(dateKey);
+    setView('composer');
+  };
+
+  const handleSignOut = () => {
+    signOutUser();
+    setView('landing');
+  };
+
+  if (view === 'landing') {
+    return (
+      <>
+        <LandingPage onNavigate={setView} />
+        <ToastViewport toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
+  if (view === 'auth') {
+    return (
+      <>
+        <AuthScreen
+          onBack={() => setView('landing')}
+          onToast={pushToast}
+          onAuthenticate={authenticateLocalUser}
+          onSuccess={() => setView('dashboard')}
+        />
+        <ToastViewport toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <AppShell
+        activeView={view}
+        onNavigate={(next) => {
+          if (next === 'composer') setComposerInitialDate(undefined);
+          setView(next);
+        }}
+        onOpenSettingsTab={openSettingsTab}
+        onSignOut={handleSignOut}
+        user={state.user}
+        workspaces={state.workspaces}
+        activeWorkspaceId={state.activeWorkspaceId}
+        onSwitchWorkspace={switchWorkspace}
+        onCreateWorkspace={createWorkspace}
+        onRenameWorkspace={renameWorkspace}
+        billing={state.billing}
+        projects={wsProjects}
+        posts={wsPosts}
+        notificationItems={state.notificationItems}
+        onMarkNotificationRead={markNotificationRead}
+        onMarkAllNotificationsRead={markAllNotificationsRead}
+        postsUsed={postsUsed}
+        failedCount={failedCount}
+        attentionCount={attentionCount}
+      >
+        {viewLoading ? (
+          <ViewSkeleton />
+        ) : (
+          <>
+            {view === 'dashboard' && (
+              <DashboardView
+                user={state.user}
+                projects={wsProjects}
+                posts={wsPosts}
+                inbox={wsInbox}
+                activities={state.activities}
+                onNavigate={setView}
+                onOpenNewProject={() => setWizardOpen(true)}
+              />
+            )}
+
+            {view === 'content' && (
+              <ContentProjectsView
+                projects={wsProjects}
+                onToggleActive={toggleProjectActive}
+                onSkipNext={skipNextVideo}
+                onUpdateProject={updateProject}
+                onDeleteProject={deleteProject}
+                onOpenWizard={() => setWizardOpen(true)}
+              />
+            )}
+
+            {view === 'library' && (
+              <ContentLibraryView
+                packages={wsInbox}
+                projects={wsProjects}
+                posts={wsPosts}
+                onOpenAutomation={() => setView('automation')}
+                onOpenComposer={() => {
+                  setComposerInitialDate(undefined);
+                  setView('composer');
+                }}
+              />
+            )}
+
+            {view === 'composer' && (
+              wsProjects.length === 0 ? (
+                <div className="card-surface p-12 text-center space-y-3 max-w-xl mx-auto">
+                  <h1 className="font-display text-xl font-bold text-[#0A1128]">
+                    Create a project before composing
+                  </h1>
+                  <p className="text-sm text-[#64748B]">
+                    This workspace does not have any projects yet. Create your first project so
+                    posts can be linked to its channels and schedule.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setWizardOpen(true)}
+                    className="px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold min-h-[44px]"
+                  >
+                    Create First Project
+                  </button>
+                </div>
+              ) : (
+                <ComposerView
+                  projects={wsProjects}
+                  drafts={wsDrafts}
+                  initialDate={composerInitialDate}
+                  onSchedulePost={createManualPost}
+                  onSaveDraft={saveDraft}
+                  onDeleteDraft={deleteDraft}
+                  onGoToQueue={() => setView('queue')}
+                  onGoToCalendar={() => setView('calendar')}
+                />
+              )
+            )}
+
+            {view === 'calendar' && (
+              <CalendarView
+                posts={wsPosts}
+                projects={wsProjects}
+                onOpenComposerForDate={openComposerForDate}
+                onRetry={retryPost}
+              />
+            )}
+
+            {view === 'queue' && (
+              <QueueView
+                posts={wsPosts}
+                projects={wsProjects}
+                integrations={state.integrations}
+                onRetry={retryPost}
+                onMarkPublished={markPostPublished}
+                onDelete={deletePost}
+                onOpenComposer={() => {
+                  setComposerInitialDate(undefined);
+                  setView('composer');
+                }}
+                onOpenAutomation={() => setView('automation')}
+              />
+            )}
+
+            {view === 'analytics' && (
+              <AnalyticsView posts={wsPosts} activities={state.activities} />
+            )}
+
+            {view === 'automation' && (
+              <AutomationView
+                projects={wsProjects}
+                automation={state.automation}
+                rules={state.automationRules}
+                folders={wsFolders}
+                detections={wsDetections}
+                inbox={wsInbox}
+                onUpdateAutomation={updateAutomation}
+                onToggleRule={toggleAutomationRule}
+                onRunScan={runDriveScan}
+                onApprovePackage={approveInboxPackage}
+                onRejectPackage={rejectInboxPackage}
+                onFixPackage={fixInboxPackage}
+                onSetPackageStatus={setInboxPackageStatus}
+              />
+            )}
+
+            {view === 'team' && (
+              <TeamView
+                team={state.team}
+                projects={wsProjects}
+                onInvite={inviteTeamMember}
+                onUpdateRole={updateMemberRole}
+                onRemove={removeTeamMember}
+              />
+            )}
+
+            {view === 'integrations' && (
+              <IntegrationsView
+                integrations={state.integrations}
+                onToggleIntegration={toggleIntegration}
+                onPushToast={pushToast}
+              />
+            )}
+
+            {view === 'settings' && (
+              <SettingsBillingView
+                tab={settingsTab}
+                onTabChange={setSettingsTab}
+                user={state.user}
+                billing={state.billing}
+                notifications={state.notifications}
+                connectedAccountsCount={connectedAccountsCount}
+                postsUsed={postsUsed}
+                storageUsedGb={storageUsedGb}
+                teamUsed={teamUsed}
+                onUpdateProfile={updateUserProfile}
+                onUpdateNotifications={updateNotifications}
+                onUpgradePlan={upgradePlan}
+                onDisconnectAllAccounts={disconnectAllAccounts}
+                onResetDemo={resetDemoData}
+                onSignOut={handleSignOut}
+              />
+            )}
+          </>
+        )}
+      </AppShell>
+
+      <CreateProjectWizardModal
+        open={wizardOpen}
+        onClose={() => setWizardOpen(false)}
+        onCreate={(payload) => {
+          createProject(payload);
+          setView('content');
+        }}
+      />
+
+      <OnboardingModal
+        open={!state.onboardingCompleted}
+        onSkip={completeOnboarding}
+        onOpenCreateProject={() => {
+          completeOnboarding();
+          setWizardOpen(true);
+        }}
+        onOpenIntegrations={() => {
+          completeOnboarding();
+          setView('integrations');
+        }}
+        onOpenAutomation={() => {
+          completeOnboarding();
+          setView('automation');
+        }}
+      />
+
+      <ToastViewport toasts={toasts} onDismiss={dismissToast} />
+    </>
+  );
+}
