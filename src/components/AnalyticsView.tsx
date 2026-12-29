@@ -9,7 +9,6 @@ import {
   YAxis,
 } from 'recharts';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
-import { ANALYTICS_SERIES } from '../store/seedData';
 import type { ActivityEvent, Platform, QueuedPost } from '../types';
 
 type MetricKey = 'queued' | 'views' | 'engagement';
@@ -24,8 +23,6 @@ export function AnalyticsView({
 }) {
   const [range, setRange] = useState<'7d' | '30d' | '90d'>('30d');
   const [metric, setMetric] = useState<MetricKey>('queued');
-
-  const multiplier = range === '7d' ? 0.34 : range === '90d' ? 2.65 : 1;
 
   // Real queue volume per platform derived from live state
   const platformBars = useMemo(() => {
@@ -57,16 +54,18 @@ export function AnalyticsView({
       return [{ date: 'No data', queued: 0, views: 0, engagement: 0 }];
     }
 
-    return sorted.map(([dateKey, count], idx) => {
-      const samplePt = ANALYTICS_SERIES[idx % ANALYTICS_SERIES.length];
-      return {
-        date: dateKey.slice(5),
-        queued: count,
-        views: Math.round(samplePt.views * multiplier),
-        engagement: Math.round(samplePt.engagement * multiplier),
-      };
-    });
-  }, [posts, range, multiplier]);
+    return sorted.map(([dateKey, count]) => ({
+      date: dateKey.slice(5),
+      queued: count,
+      // No insights API connected yet: report real zeros, never sample numbers.
+      views: posts
+        .filter((p) => p.dateKey === dateKey)
+        .reduce((sum, p) => sum + (p.views || 0), 0),
+      engagement: posts
+        .filter((p) => p.dateKey === dateKey)
+        .reduce((sum, p) => sum + (p.engagement || 0), 0),
+    }));
+  }, [posts, range]);
 
   const cards: {
     key: MetricKey;
@@ -86,19 +85,19 @@ export function AnalyticsView({
     },
     {
       key: 'views',
-      label: 'Estimated Views',
-      value: Math.round(653800 * multiplier).toLocaleString(),
-      tag: 'Sample',
+      label: 'Views',
+      value: posts.reduce((sum, p) => sum + (p.views || 0), 0).toLocaleString(),
+      tag: 'Not connected',
       isSample: true,
       note: 'Connect platform insights APIs for live views',
     },
     {
       key: 'engagement',
-      label: 'Estimated Engagement',
-      value: Math.round(52280 * multiplier).toLocaleString(),
-      tag: 'Sample',
+      label: 'Engagement',
+      value: posts.reduce((sum, p) => sum + (p.engagement || 0), 0).toLocaleString(),
+      tag: 'Not connected',
       isSample: true,
-      note: 'Sample projection across likes, saves & shares',
+      note: 'Connect platform insights APIs for likes, saves & shares',
     },
   ];
 
@@ -106,8 +105,8 @@ export function AnalyticsView({
     metric === 'queued'
       ? 'Queued Entries'
       : metric === 'views'
-      ? 'Views (Sample)'
-      : 'Engagement (Sample)';
+      ? 'Views'
+      : 'Engagement';
 
   const isSampleMetric = metric !== 'queued';
 
@@ -120,7 +119,7 @@ export function AnalyticsView({
           </h1>
           <p className="text-sm text-[#64748B] mt-1">
             Queue volume is live from your workspace; audience views and engagement are clearly
-            labeled Sample until platform APIs are connected.
+            shown as zero until platform insights APIs are connected.
           </p>
         </div>
 
@@ -188,7 +187,7 @@ export function AnalyticsView({
               <h2 className="font-display text-lg font-bold text-[#0A1128]">{metricLabel} Trend</h2>
               <p className="text-xs text-[#64748B] mt-0.5">
                 {isSampleMetric
-                  ? 'Sample illustration — connect YouTube, Instagram, and TikTok insights for real reach.'
+                  ? 'No insights data yet — connect YouTube, Instagram, and TikTok insights for real reach.'
                   : 'Derived directly from your live publishing queue by scheduled date.'}
               </p>
             </div>
@@ -199,7 +198,7 @@ export function AnalyticsView({
                   : 'bg-[#E8F9F2] text-[#0F9D68] border border-[#16C784]/35'
               }`}
             >
-              {isSampleMetric ? 'Sample Data' : 'Live Queue Data'}
+              {isSampleMetric ? 'Insights not connected' : 'Live Queue Data'}
             </span>
           </div>
           <div className="h-[290px] w-full">

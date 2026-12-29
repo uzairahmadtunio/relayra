@@ -20,7 +20,7 @@ export function AuthScreen({
 }) {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('uzair@relayra.studio');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -61,8 +61,8 @@ export function AuthScreen({
 
   const handleOAuth = (provider: 'Google' | 'GitHub') => {
     onToast(
-      `${provider} Sign-In — jald aa raha hai`,
-      'OAuth login abhi connect nahi hai. Email aur password se local account use karein.',
+      `${provider} sign-in is coming soon`,
+      'OAuth sign-in is not connected yet. Use your email and password for now.',
       'info'
     );
   };
@@ -107,7 +107,7 @@ export function AuthScreen({
         </div>
 
         <div className="mt-12 pt-6 border-t border-white/10 text-xs text-slate-400 flex items-center justify-between gap-4">
-          <span>Relayra Creative Ops</span>
+          <span>RELAYRA</span>
           <span>Local browser auth</span>
         </div>
       </div>
@@ -178,7 +178,7 @@ export function AuthScreen({
                       if (error) setError('');
                     }}
                     className="w-full rounded-lg border border-[#E6EBF1] bg-white px-3.5 py-2.5 text-sm text-[#0A1128] min-h-[44px]"
-                    placeholder="Uzair Ahmad"
+                    placeholder="Your full name"
                     autoComplete="name"
                   />
                 </div>
@@ -230,7 +230,7 @@ export function AuthScreen({
                 <div className="flex items-start gap-2 rounded-lg bg-[#F5F7FA] border border-[#E6EBF1] px-3 py-2.5 text-[11px] text-[#475569]">
                   <Info className="w-3.5 h-3.5 text-[#0F9D68] shrink-0 mt-0.5" />
                   <span>
-                    Pehli dafa hai to neeche naya local account banayein. Ye account sirf is device par rehta hai.
+                    New here? Create a local account below. It stays on this device only.
                   </span>
                 </div>
               )}

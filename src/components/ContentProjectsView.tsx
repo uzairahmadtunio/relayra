@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { MediaThumbnail, Modal, SwitchToggle } from './UiPrimitives';
-import { formatAssetCode } from '../store/seedData';
+import { formatAssetCode, isValidSetRange, isValidTime } from '../store/seedData';
 import type { Platform, Project } from '../types';
 
 const ALL_PLATFORMS: Platform[] = ['youtube', 'instagram', 'facebook', 'tiktok'];
@@ -74,7 +74,15 @@ export function CreateProjectWizardModal({
   };
 
   const addSlot = () => {
-    if (!timeInput || postingTimes.includes(timeInput)) return;
+    if (!isValidTime(timeInput)) {
+      setError('Enter a valid 24-hour time (00:00–23:59), e.g. 21:00.');
+      return;
+    }
+    if (postingTimes.includes(timeInput)) {
+      setError('That posting time is already added.');
+      return;
+    }
+    setError('');
     setPostingTimes((prev) => [...prev, timeInput].sort());
   };
 
@@ -96,19 +104,23 @@ export function CreateProjectWizardModal({
         setError('Enter folder names for Videos, Covers, and Captions.');
         return;
       }
+      if (!isValidSetRange(totalSets, nextVideoNumber)) {
+        setError('Total sets must be a whole number of at least 1, and the next set number must be between 1 and the total.');
+        return;
+      }
       setError('');
       setStep(3);
     } else {
-      if (postingTimes.length === 0) {
-        setError('Add at least one daily posting time.');
+      if (postingTimes.length === 0 || !postingTimes.every(isValidTime)) {
+        setError('Add at least one valid daily posting time (24-hour HH:mm).');
         return;
       }
       onCreate({
         name: name.trim(),
         description: description.trim(),
         platforms,
-        totalSets: Math.max(1, totalSets),
-        nextVideoNumber: Math.max(1, Math.min(totalSets, nextVideoNumber)),
+        totalSets,
+        nextVideoNumber,
         postingTimes,
         driveFolder: driveFolder.trim() || `/RELAYRA/${name.trim()}`,
         driveSubfolders: {
@@ -428,6 +440,7 @@ export function ContentProjectsView({
   const [editSlots, setEditSlots] = useState('');
   const [editFolder, setEditFolder] = useState('');
   const [editPlatforms, setEditPlatforms] = useState<Platform[]>([]);
+  const [editError, setEditError] = useState('');
 
   const getStockInfo = (project: Project) => {
     const remaining = Math.max(0, project.totalSets - project.publishedSets);
@@ -468,23 +481,46 @@ export function ContentProjectsView({
     setEditSlots(project.postingTimes.join(', '));
     setEditFolder(project.driveFolder);
     setEditPlatforms(project.platforms);
+    setEditError('');
   };
 
   const saveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
-    const parsedSlots = editSlots
-      .split(',')
-      .map((s) => s.trim())
-      .filter((s) => /^\d{2}:\d{2}$/.test(s));
-    const safeTotal = Math.max(1, editTotalSets);
+    const rawSlots = editSlots.split(',').map((s) => s.trim()).filter(Boolean);
+    const invalidSlot = rawSlots.find((slot) => !isValidTime(slot));
+    if (editName.trim().length < 2) {
+      setEditError('Project name needs at least 2 characters.');
+      return;
+    }
+    if (!editFolder.trim()) {
+      setEditError('Enter the Google Drive root folder.');
+      return;
+    }
+    if (!isValidSetRange(editTotalSets, editNext)) {
+      setEditError('Total sets must be a whole number of at least 1, and the next set number must be between 1 and the total.');
+      return;
+    }
+    if (rawSlots.length === 0 || invalidSlot) {
+      setEditError(
+        invalidSlot
+          ? `"${invalidSlot}" is not a valid time. Use 24-hour HH:mm between 00:00 and 23:59.`
+          : 'Add at least one posting time (24-hour HH:mm).'
+      );
+      return;
+    }
+    if (editPlatforms.length === 0) {
+      setEditError('Select at least one platform.');
+      return;
+    }
+    setEditError('');
     onUpdateProject(editing.id, {
-      name: editName.trim() || editing.name,
-      totalSets: safeTotal,
-      nextVideoNumber: Math.max(1, Math.min(safeTotal, editNext)),
-      postingTimes: parsedSlots.length > 0 ? parsedSlots : editing.postingTimes,
-      driveFolder: editFolder.trim() || editing.driveFolder,
-      platforms: editPlatforms.length > 0 ? editPlatforms : editing.platforms,
+      name: editName.trim(),
+      totalSets: editTotalSets,
+      nextVideoNumber: editNext,
+      postingTimes: [...new Set(rawSlots)].sort(),
+      driveFolder: editFolder.trim(),
+      platforms: editPlatforms,
     });
     setEditing(null);
   };
@@ -767,7 +803,7 @@ export function ContentProjectsView({
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
         title={`Edit ${editing?.name ?? 'Project'}`}
-        subtitle="Changes persist in localStorage and refresh your 14-day queue."
+        subtitle="Changes are saved in this browser and refresh your 14-day queue."
       >
         <form onSubmit={saveEdit} className="space-y-4">
           <div>
@@ -866,6 +902,11 @@ export function ContentProjectsView({
               })}
             </div>
           </div>
+          {editError && (
+            <p className="text-xs font-medium text-red-600" role="alert">
+              {editError}
+            </p>
+          )}
           <div className="pt-4 border-t border-[#E6EBF1] flex justify-end gap-2.5">
             <button
               type="button"

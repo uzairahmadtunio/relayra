@@ -42,13 +42,15 @@ export function SettingsBillingView({
   onUpdateNotifications: (updates: Partial<NotificationSettings>) => void;
   onUpgradePlan: (plan: PlanTier) => void;
   onDisconnectAllAccounts: () => void;
-  onResetDemo: () => void;
+  onResetDemo?: () => void;
   onSignOut: () => void;
 }) {
   const [name, setName] = useState(user.name);
   const [workspaceName, setWorkspaceName] = useState(user.workspaceName);
   const [timezone, setTimezone] = useState(user.timezone || 'Asia/Karachi');
   const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState('');
+  const [profileError, setProfileError] = useState('');
 
   useEffect(() => {
     setName(user.name);
@@ -152,22 +154,34 @@ export function SettingsBillingView({
               </div>
             </div>
 
+            {workspaceError && (
+              <p className="text-xs font-medium text-red-600" role="alert">{workspaceError}</p>
+            )}
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
-                onClick={() => onUpdateProfile({ workspaceName: workspaceName.trim() || user.workspaceName, timezone })}
+                onClick={() => {
+                  if (workspaceName.trim().length < 2) {
+                    setWorkspaceError('Workspace name is required (at least 2 characters).');
+                    return;
+                  }
+                  setWorkspaceError('');
+                  onUpdateProfile({ workspaceName: workspaceName.trim(), timezone });
+                }}
                 className="px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold min-h-[44px]"
               >
                 Save Workspace
               </button>
-              <button
-                type="button"
-                onClick={onResetDemo}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-sm font-semibold text-[#0A1128] min-h-[44px]"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Restore Seed Data
-              </button>
+              {onResetDemo && (
+                <button
+                  type="button"
+                  onClick={onResetDemo}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-sm font-semibold text-[#0A1128] min-h-[44px]"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  Restore Demo Data
+                </button>
+              )}
             </div>
           </div>
 
@@ -251,20 +265,21 @@ export function SettingsBillingView({
               <div className="mt-2 flex flex-wrap items-baseline gap-3">
                 <h2 className="font-display text-3xl font-bold">{billing.plan} Plan</h2>
                 <span className="text-xs font-medium text-amber-300 bg-amber-500/15 border border-amber-400/30 px-2.5 py-1 rounded-md">
-                  pricing final honay par
+                  Pricing to be announced
                 </span>
               </div>
               <p className="mt-2 text-sm text-slate-300">
-                Final pricing will be confirmed at launch. Switch tiers anytime to preview
-                allowances for Free, Creator, Pro, or Agency teams.
+                Billing is not enabled yet, so plans cannot be changed. Final pricing will be
+                announced at launch; your current plan stays as shown.
               </p>
             </div>
             <button
               type="button"
-              onClick={() => onUpgradePlan(billing.plan === 'Agency' ? 'Pro' : 'Agency')}
-              className="px-6 py-3 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold transition-colors whitespace-nowrap min-h-[44px] self-start lg:self-center"
+              disabled
+              title="Billing is not enabled yet"
+              className="px-6 py-3 rounded-lg bg-white/10 text-slate-300 text-sm font-semibold whitespace-nowrap min-h-[44px] self-start lg:self-center cursor-not-allowed"
             >
-              {billing.plan === 'Agency' ? 'Preview Pro Tier' : 'Upgrade to Agency'}
+              Billing coming soon
             </button>
           </div>
 
@@ -321,7 +336,7 @@ export function SettingsBillingView({
                     </div>
                     <p className="text-xs text-[#64748B] mt-0.5">{info.audience}</p>
                     <p className="mt-4 text-xs font-semibold text-[#0A1128] bg-[#F5F7FA] border border-[#E6EBF1] rounded-lg px-3 py-2">
-                      {tierId === 'Free' ? 'Free forever' : 'pricing final honay par'}
+                      {tierId === 'Free' ? 'Free forever' : 'Pricing to be announced'}
                     </p>
                     <ul className="mt-5 space-y-2.5 text-xs text-[#334155]">
                       {info.features.map((f) => (
@@ -334,15 +349,11 @@ export function SettingsBillingView({
                   </div>
                   <button
                     type="button"
-                    disabled={current}
-                    onClick={() => onUpgradePlan(tierId)}
-                    className={`mt-6 w-full py-2.5 px-4 rounded-lg text-xs font-semibold transition-colors min-h-[42px] ${
-                      current
-                        ? 'bg-slate-100 text-slate-500 cursor-default'
-                        : 'bg-[#0A1128] hover:bg-[#121D3D] text-white'
-                    }`}
+                    disabled
+                    title="Billing is not enabled yet"
+                    className="mt-6 w-full py-2.5 px-4 rounded-lg text-xs font-semibold min-h-[42px] bg-slate-100 text-slate-500 cursor-not-allowed"
                   >
-                    {current ? 'Current Tier' : `Switch to ${tierId}`}
+                    {current ? 'Current plan' : 'Coming soon'}
                   </button>
                 </div>
               );
@@ -354,12 +365,18 @@ export function SettingsBillingView({
       {tab === 'profile' && (
         <div className="card-surface p-6 max-w-2xl space-y-5">
           <div className="flex items-center gap-4">
-            <img
-              src={user.avatar}
-              alt={user.name}
-              referrerPolicy="no-referrer"
-              className="w-16 h-16 rounded-full object-cover border border-[#E6EBF1]"
-            />
+            {user.avatar ? (
+              <img
+                src={user.avatar}
+                alt={user.name}
+                referrerPolicy="no-referrer"
+                className="w-16 h-16 rounded-full object-cover border border-[#E6EBF1]"
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-full bg-[#0A1128] text-[#16C784] font-bold flex items-center justify-center border border-[#E6EBF1]" aria-hidden="true">
+                {(user.name || 'R').slice(0, 2).toUpperCase()}
+              </div>
+            )}
             <div>
               <p className="font-display text-lg font-bold text-[#0A1128]">{user.name}</p>
               <p className="text-xs text-[#64748B]">
@@ -408,10 +425,24 @@ export function SettingsBillingView({
             </select>
           </div>
 
+          {profileError && (
+            <p className="text-xs font-medium text-red-600" role="alert">{profileError}</p>
+          )}
           <div className="pt-2">
             <button
               type="button"
-              onClick={() => onUpdateProfile({ name, workspaceName, timezone })}
+              onClick={() => {
+                if (name.trim().length < 2) {
+                  setProfileError('Full name is required (at least 2 characters).');
+                  return;
+                }
+                if (workspaceName.trim().length < 2) {
+                  setProfileError('Workspace name is required (at least 2 characters).');
+                  return;
+                }
+                setProfileError('');
+                onUpdateProfile({ name: name.trim(), workspaceName: workspaceName.trim(), timezone });
+              }}
               className="px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold min-h-[44px]"
             >
               Save Profile

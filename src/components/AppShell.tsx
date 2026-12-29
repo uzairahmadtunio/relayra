@@ -101,6 +101,7 @@ export function AppShell({
   failedCount,
   attentionCount,
   onPublishDuePost,
+  isDemo = false,
   children,
 }: {
   activeView: AppView;
@@ -123,6 +124,7 @@ export function AppShell({
   failedCount: number;
   attentionCount: number;
   onPublishDuePost?: (postId: string) => void;
+  isDemo?: boolean;
   children: React.ReactNode;
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -198,6 +200,7 @@ export function AppShell({
         Boolean(target?.isContentEditable);
 
       if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
         setSearchOpen(false);
         setNotifOpen(false);
         setProfileOpen(false);
@@ -220,6 +223,16 @@ export function AppShell({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onNavigate]);
+
+  // Lock background scroll while the mobile drawer is open.
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileMenuOpen]);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -282,7 +295,7 @@ export function AppShell({
   };
 
   const renderSidebarContent = () => (
-    <div className="flex flex-col h-full bg-[#0A1128] text-white">
+    <div className="flex flex-col h-full max-h-dvh overflow-y-auto overscroll-contain bg-[#0A1128] text-white">
       {/* Brand: Logo click -> Landing Page */}
       <div className="h-16 px-5 flex items-center justify-between border-b border-white/[0.07] shrink-0">
         <button
@@ -294,6 +307,11 @@ export function AppShell({
         >
           <RelayraLogo tone="light" />
         </button>
+        {isDemo && (
+          <span className="ml-auto lg:ml-2 px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[11px] font-semibold">
+            Demo
+          </span>
+        )}
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
@@ -493,12 +511,18 @@ export function AppShell({
           }}
           className="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg hover:bg-white/[0.06] transition-colors text-left min-h-[48px]"
         >
-          <img
-            src={user.avatar}
-            alt={user.name}
-            referrerPolicy="no-referrer"
-            className="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0"
-          />
+          {user.avatar ? (
+            <img
+              src={user.avatar}
+              alt={user.name}
+              referrerPolicy="no-referrer"
+              className="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0"
+            />
+          ) : (
+            <span className="w-9 h-9 rounded-full bg-[#16C784] text-[#0A1128] text-xs font-bold flex items-center justify-center shrink-0" aria-hidden="true">
+              {(user.name || 'R').slice(0, 2).toUpperCase()}
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-white truncate">{user.name}</p>
             <p className="text-xs text-slate-300 truncate">{user.role}</p>
@@ -536,8 +560,15 @@ export function AppShell({
         <div
           className="fixed inset-0 z-50 lg:hidden bg-[#0A1128]/60 backdrop-blur-[2px]"
           onClick={() => setMobileMenuOpen(false)}
+          role="presentation"
         >
-          <aside className="w-72 max-w-[82vw] h-full" onClick={(e) => e.stopPropagation()}>
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="w-[85vw] max-w-xs h-dvh shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             {renderSidebarContent()}
           </aside>
         </div>
@@ -757,12 +788,18 @@ export function AppShell({
                 }}
                 className="flex items-center gap-2 p-1 pr-2 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 transition-colors min-h-[40px]"
               >
-                <img
-                  src={user.avatar}
-                  alt={user.name}
-                  referrerPolicy="no-referrer"
-                  className="w-7 h-7 rounded-full object-cover shrink-0"
-                />
+                {user.avatar ? (
+                  <img
+                    src={user.avatar}
+                    alt={user.name}
+                    referrerPolicy="no-referrer"
+                    className="w-7 h-7 rounded-full object-cover shrink-0"
+                  />
+                ) : (
+                  <span className="w-7 h-7 rounded-full bg-[#0A1128] text-[#16C784] text-[11px] font-bold flex items-center justify-center shrink-0" aria-hidden="true">
+                    {(user.name || 'R').slice(0, 2).toUpperCase()}
+                  </span>
+                )}
                 <span className="hidden sm:inline text-xs font-semibold text-[#0A1128] max-w-[100px] truncate">
                   {user.name.split(' ')[0]}
                 </span>
@@ -835,7 +872,7 @@ export function AppShell({
         </header>
 
         {/* Scrollable Viewport */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 max-w-[1400px] w-full mx-auto min-w-0">
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 max-w-[1400px] w-full mx-auto min-w-0 overflow-x-clip">
           {children}
         </main>
       </div>
@@ -843,7 +880,7 @@ export function AppShell({
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Primary mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white border-t border-[#E6EBF1] grid grid-cols-5"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-16 pb-[env(safe-area-inset-bottom)] bg-white border-t border-[#E6EBF1] grid grid-cols-5"
       >
         {mobileTabs.map((tab) => {
           const Icon = tab.icon;

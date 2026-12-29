@@ -14,9 +14,14 @@ import type { AppView } from '../types';
 
 export function LandingPage({
   onNavigate,
+  isAuthenticated = false,
+  onViewDemo,
 }: {
   onNavigate: (view: AppView) => void;
+  isAuthenticated?: boolean;
+  onViewDemo?: () => void;
 }) {
+  const startView: AppView = isAuthenticated ? 'dashboard' : 'auth';
   const [previewTab, setPreviewTab] = useState<'drive' | 'queue'>('drive');
 
   return (
@@ -84,7 +89,7 @@ export function LandingPage({
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
                 <button
                   type="button"
-                  onClick={() => onNavigate('dashboard')}
+                  onClick={() => onNavigate(startView)}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] font-semibold text-sm transition-colors min-h-[44px]"
                 >
                   Get Started
@@ -98,6 +103,15 @@ export function LandingPage({
                   <Play className="w-4 h-4 text-[#16C784]" />
                   Sign In
                 </button>
+                {onViewDemo && (
+                  <button
+                    type="button"
+                    onClick={onViewDemo}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-lg text-slate-300 hover:text-white font-medium text-sm transition-colors min-h-[44px] underline underline-offset-4"
+                  >
+                    View demo
+                  </button>
+                )}
               </div>
 
               {/* Connected Platforms Row */}
@@ -336,7 +350,7 @@ export function LandingPage({
                     <span className="font-display text-2xl font-bold">Plans for every stage</span>
                   </div>
                   <p className="mt-2 inline-block text-xs font-medium text-amber-300 bg-amber-500/15 border border-amber-400/30 px-2.5 py-1 rounded-md">
-                    pricing final honay par
+                    Pricing to be announced
                   </p>
                   <p className="mt-3 text-sm text-slate-300 leading-relaxed">
                     Start free and scale allowances across posts, indexed Google Drive storage, and
@@ -345,7 +359,7 @@ export function LandingPage({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onNavigate('dashboard')}
+                  onClick={() => onNavigate(startView)}
                   className="mt-6 w-full py-3 px-4 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] font-semibold text-sm transition-colors min-h-[44px]"
                 >
                   Get Started

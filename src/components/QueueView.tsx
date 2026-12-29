@@ -258,7 +258,7 @@ export function QueueView({
                               }`}
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              {connected ? 'Mark Published' : 'Publish (Setup Baqi)'}
+                              {connected ? 'Mark Published' : 'Publish (setup pending)'}
                             </button>
                           )}
                           {post.status === 'failed' && (

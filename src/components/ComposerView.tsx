@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { MediaThumbnail } from './UiPrimitives';
-import { formatDateKey } from '../store/seedData';
+import { formatDateKey, isValidTime } from '../store/seedData';
 import type { DraftPost, Platform, Project } from '../types';
 
 const PLATFORMS: Platform[] = ['youtube', 'instagram', 'facebook', 'tiktok'];
@@ -75,11 +75,14 @@ export function ComposerView({
   const [dragging, setDragging] = useState(false);
   const [captionError, setCaptionError] = useState('');
   const [platformError, setPlatformError] = useState('');
+  const [mediaError, setMediaError] = useState('');
+  const [scheduleError, setScheduleError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
   const activeProject = projects.find((p) => p.id === projectId) ?? projects[0];
 
   const handleProjectChange = (nextId: string) => {
+    setScheduleError('');
     setProjectId(nextId);
     const p = projects.find((item) => item.id === nextId);
     if (p) setSelectedPlatforms(p.platforms);
@@ -94,6 +97,7 @@ export function ComposerView({
 
   const handleFile = (file: File | undefined) => {
     if (!file) return;
+    setMediaError('');
     setMediaFileName(`${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)`);
     if (file.type.startsWith('image/')) {
       const reader = new FileReader();
@@ -112,6 +116,8 @@ export function ComposerView({
     setMediaPreview(null);
     setCaptionError('');
     setPlatformError('');
+    setMediaError('');
+    setScheduleError('');
   };
 
   const validateForSchedule = () => {
@@ -127,6 +133,33 @@ export function ComposerView({
       ok = false;
     } else {
       setPlatformError('');
+    }
+    // Media is required to schedule (a loaded draft's saved cover counts).
+    if (!mediaFileName && !(editingDraftId && mediaPreview)) {
+      setMediaError('Attach a video or cover file before scheduling.');
+      ok = false;
+    } else {
+      setMediaError('');
+    }
+    if (!activeProject) {
+      setScheduleError('Select a project before scheduling.');
+      ok = false;
+    } else if (!activeProject.active) {
+      setScheduleError(`"${activeProject.name}" is paused. Resume the project before scheduling.`);
+      ok = false;
+    } else if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isValidTime(time)) {
+      setScheduleError('Choose a valid date and a 24-hour time (00:00–23:59).');
+      ok = false;
+    } else {
+      const [yy, mo, dd] = date.split('-').map(Number);
+      const [hh, mm] = time.split(':').map(Number);
+      const when = new Date(yy, mo - 1, dd, hh, mm);
+      if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) {
+        setScheduleError('Choose a future date and time. Past slots cannot be scheduled.');
+        ok = false;
+      } else {
+        setScheduleError('');
+      }
     }
     return ok;
   };
@@ -147,6 +180,11 @@ export function ComposerView({
   };
 
   const handleSaveDraft = () => {
+    if (time && !isValidTime(time)) {
+      setScheduleError('Choose a valid 24-hour time (00:00–23:59).');
+      return;
+    }
+    setScheduleError('');
     if (!caption.trim() && !title.trim()) {
       setCaptionError('Add a caption or title to save a draft.');
       return;
@@ -238,7 +276,7 @@ export function ComposerView({
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
+                    {p.name}{p.active ? '' : ' (paused)'}
                   </option>
                 ))}
               </select>
@@ -260,7 +298,7 @@ export function ComposerView({
           {/* Drag & Drop Media Zone */}
           <div>
             <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-              Media asset (Video or Cover)
+              Media asset (Video or Cover) <span className="text-red-500">*</span>
             </label>
             <div
               onDragOver={(e) => {
@@ -318,6 +356,11 @@ export function ComposerView({
                 </div>
               )}
             </div>
+            {mediaError && (
+              <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">
+                {mediaError}
+              </p>
+            )}
           </div>
 
           {/* Caption + Character Counter */}
@@ -405,7 +448,8 @@ export function ComposerView({
               <input
                 type="date"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                min={formatDateKey(new Date())}
+                onChange={(e) => { setDate(e.target.value); setScheduleError(''); }}
                 className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[44px]"
               />
             </div>
@@ -416,11 +460,17 @@ export function ComposerView({
               <input
                 type="time"
                 value={time}
-                onChange={(e) => setTime(e.target.value)}
+                onChange={(e) => { setTime(e.target.value); setScheduleError(''); }}
                 className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[44px]"
               />
             </div>
           </div>
+
+          {scheduleError && (
+            <p className="text-xs font-medium text-red-600" role="alert">
+              {scheduleError}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
             <button

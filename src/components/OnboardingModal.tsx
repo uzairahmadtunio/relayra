@@ -51,7 +51,7 @@ export function OnboardingModal({
         'Check which channels are ready to publish and which ones still need setup. RELAYRA keeps every status honest so nothing silently fails.',
       highlights: [
         'YouTube and Google Drive ready to monitor',
-        'Instagram and Facebook marked Setup Baqi until linked',
+        'Instagram and Facebook marked setup pending until linked',
         'TikTok marked Approval Pending — phase 2',
       ],
       ctaLabel: 'Go to Integrations',

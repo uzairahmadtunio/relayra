@@ -18,7 +18,7 @@ import {
 } from 'recharts';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { MediaThumbnail, StatusIndicator } from './UiPrimitives';
-import { PUBLISHING_OVERVIEW_DATA, formatDateKey } from '../store/seedData';
+import { formatDateKey } from '../store/seedData';
 import type {
   ActivityEvent,
   AppView,
@@ -45,7 +45,7 @@ export function DashboardView({
   onNavigate: (view: AppView) => void;
   onOpenNewProject: () => void;
 }) {
-  const firstName = user.name.split(' ')[0] || 'Uzair';
+  const firstName = user.name.split(' ')[0] || 'there';
   const todayKey = formatDateKey(new Date());
 
   // Derive EVERY stat directly from real live state
@@ -76,6 +76,19 @@ export function DashboardView({
   ).length;
   const failedCount = posts.filter((p) => p.status === 'failed').length;
   const publishedCount = posts.filter((p) => p.status === 'published').length;
+
+  // Publishing overview derived from the real queue (no sample series).
+  const overviewData = (() => {
+    const byDay = new Map<string, { day: string; scheduled: number; published: number }>();
+    for (const post of posts) {
+      const row = byDay.get(post.dateKey) || { day: post.dateKey.slice(5), scheduled: 0, published: 0 };
+      if (post.status === 'published') row.published += 1;
+      else if (post.status === 'scheduled' || post.status === 'publishing') row.scheduled += 1;
+      byDay.set(post.dateKey, row);
+    }
+    const rows = [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, r]) => r);
+    return rows.length ? rows.slice(0, 14) : [{ day: 'No data', scheduled: 0, published: 0 }];
+  })();
 
   const upcomingPosts = posts
     .filter((p) => p.status === 'scheduled' || p.status === 'publishing')
@@ -194,7 +207,7 @@ export function DashboardView({
           <div className="h-[260px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
-                data={PUBLISHING_OVERVIEW_DATA}
+                data={overviewData}
                 margin={{ top: 8, right: 8, left: -24, bottom: 0 }}
               >
                 <defs>

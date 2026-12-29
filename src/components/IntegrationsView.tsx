@@ -57,19 +57,19 @@ export function IntegrationsView({
       .catch(() => setTiktok({ configured: false, connected: false }));
     const params = new URLSearchParams(window.location.search);
     if (params.get('google') === 'connected') {
-      onPushToast('Google connected', 'YouTube aur Drive asal account se jud gaye hain.', 'success');
+      onPushToast('Google connected', 'YouTube and Drive are linked to your account.', 'success');
     } else if (params.get('google') === 'error') {
-      onPushToast('Google connect nahi hua', 'Dobara koshish karo.', 'error');
+      onPushToast('Google connection failed', 'Please try again.', 'error');
     }
     if (params.get('tiktok') === 'connected') {
-      onPushToast('TikTok connected', 'Public posting TikTok audit ke baad hogi, audit se pehle posts private rahengi.', 'success');
+      onPushToast('TikTok connected', 'Public posting starts after the TikTok audit; posts stay private until then.', 'success');
     } else if (params.get('tiktok') === 'error') {
-      onPushToast('TikTok connect nahi hua', 'Dobara koshish karo.', 'error');
+      onPushToast('TikTok connection failed', 'Please try again.', 'error');
     }
     if (params.get('meta') === 'connected') {
-      onPushToast('Meta connected', 'Facebook Pages aur Instagram asal account se jud gaye hain.', 'success');
+      onPushToast('Meta connected', 'Facebook Pages and Instagram are linked to your account.', 'success');
     } else if (params.get('meta') === 'error') {
-      onPushToast('Meta connect nahi hua', 'Dobara koshish karo.', 'error');
+      onPushToast('Meta connection failed', 'Please try again.', 'error');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -141,10 +141,10 @@ export function IntegrationsView({
               ? 'Connected'
               : tiktokPending
                 ? tiktok?.configured
-                  ? 'Setup Baqi'
+                  ? 'Setup pending'
                   : 'Approval Pending — phase 2'
                 : googlePending || metaPending
-                  ? 'Setup Baqi'
+                  ? 'Setup pending'
                   : item.statusLabel;
           const shownHandle = statusLoading
             ? ''
@@ -157,17 +157,17 @@ export function IntegrationsView({
                 : realMeta
                   ? metaHandle(item.id)
                   : googlePending
-                    ? 'Abhi connect nahi hua'
+                    ? 'Not connected yet'
                     : metaPending
                       ? meta?.configured
-                        ? 'Abhi connect nahi hua'
-                        : 'Meta app setup baqi hai'
+                        ? 'Not connected yet'
+                        : 'Meta app setup pending'
                       : tiktokPending
                         ? tiktok?.configured
                           ? tiktok?.tokenExpired
-                            ? 'Token expire — dobara Connect karein'
-                            : 'Abhi connect nahi hua'
-                          : 'TikTok app setup baqi hai'
+                            ? 'Token expired — connect again'
+                            : 'Not connected yet'
+                          : 'TikTok app setup pending'
                         : item.accountHandle;
 
           return (
@@ -191,9 +191,9 @@ export function IntegrationsView({
                 <p className="text-xs text-[#64748B] mt-0.5">{item.category}</p>
                 <p className="mt-3 text-xs text-[#475569] leading-relaxed">{item.description}</p>
 
-                {/* Honest Roman Urdu setup note */}
+                {/* Setup note */}
                 <div className="mt-4 rounded-lg bg-[#F5F7FA] border border-[#E6EBF1] p-3">
-                  <p className="text-xs text-[#334155] leading-relaxed">{item.urduNote}</p>
+                  <p className="text-xs text-[#334155] leading-relaxed">{item.note}</p>
                 </div>
               </div>
 
@@ -202,7 +202,7 @@ export function IntegrationsView({
                   {statusLoading ? (
                     <span
                       className="h-3.5 w-32 rounded bg-slate-200 animate-pulse"
-                      aria-label="Connection status load ho raha hai"
+                      aria-label="Loading connection status"
                     />
                   ) : (
                     <span className="text-[#64748B] truncate font-mono">{shownHandle}</span>
@@ -231,15 +231,15 @@ export function IntegrationsView({
                       type="button"
                       onClick={() =>
                         onPushToast(
-                          'Meta app setup baqi hai',
-                          'META_APP_ID aur META_APP_SECRET dalne ke baad Connect chalega.',
+                          'Meta app setup pending',
+                          'Connect will work once META_APP_ID and META_APP_SECRET are configured.',
                           'info'
                         )
                       }
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-xs font-semibold text-[#0A1128] transition-colors min-h-[42px]"
                     >
                       <Clock className="w-3.5 h-3.5" />
-                      Setup Baqi
+                      Setup pending
                     </button>
                   ) : googlePending ? (
                     <a
@@ -313,7 +313,7 @@ export function IntegrationsView({
                 <span className="text-[#64748B]">Status</span>
                 <span className="font-semibold text-[#0A1128]">{managing.statusLabel}</span>
               </div>
-              <p className="text-[#475569] leading-relaxed">{managing.urduNote}</p>
+              <p className="text-[#475569] leading-relaxed">{managing.note}</p>
             </div>
 
             <div>
@@ -335,7 +335,7 @@ export function IntegrationsView({
                   onClick={() => {
                     onPushToast(
                       'TikTok Approval Pending — phase 2',
-                      'Jab TikTok app review complete hoga, Connect option enable ho jayega.',
+                      'Connect will be enabled once the TikTok app review is complete.',
                       'info'
                     );
                     setManagingId(null);
@@ -354,7 +354,7 @@ export function IntegrationsView({
                           () => null
                         );
                         setTiktok({ configured: true, connected: false });
-                        onPushToast('TikTok disconnect ho gaya', undefined, 'info');
+                        onPushToast('TikTok disconnected', undefined, 'info');
                       } else if (managing.id === 'tiktok' && tiktok?.configured) {
                         window.location.href = '/api/auth/tiktok/start';
                         return;
@@ -363,7 +363,7 @@ export function IntegrationsView({
                           () => null
                         );
                         setMeta({ configured: true, connected: false });
-                        onPushToast('Meta disconnect ho gaya', undefined, 'info');
+                        onPushToast('Meta disconnected', undefined, 'info');
                       } else if (isMetaItem(managing.id) && meta?.configured) {
                         window.location.href = `/api/auth/meta/start?workspaceId=${encodeURIComponent(workspaceId || '')}`;
                         return;
@@ -372,7 +372,7 @@ export function IntegrationsView({
                           () => null
                         );
                         setGoogle({ connected: false });
-                        onPushToast('Google disconnect ho gaya', undefined, 'info');
+                        onPushToast('Google disconnected', undefined, 'info');
                       } else if (isGoogleItem(managing.id)) {
                         window.location.href = `/api/auth/google/start?workspaceId=${encodeURIComponent(workspaceId || '')}`;
                         return;
@@ -396,7 +396,7 @@ export function IntegrationsView({
                         `${managing.name} check complete`,
                         managing.connected
                           ? 'Active link verified.'
-                          : 'Account setup abhi baqi hai.',
+                          : 'Account setup is still pending.',
                         managing.connected ? 'success' : 'info'
                       );
                       setManagingId(null);
