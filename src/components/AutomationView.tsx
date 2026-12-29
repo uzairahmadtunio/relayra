@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
+import { DrivePicker } from './DrivePicker';
 import { MediaThumbnail, Modal, SwitchToggle } from './UiPrimitives';
 import { INBOX_STATUS_META, formatDateKey } from '../store/seedData';
 import type {
@@ -428,6 +429,8 @@ export function AutomationView({
           </div>
         </div>
       </div>
+
+      <DrivePicker />
 
       {/* Smart Content Inbox + Recent Detections */}
       <div className="grid lg:grid-cols-12 gap-6 items-start">
