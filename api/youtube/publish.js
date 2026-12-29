@@ -1,4 +1,4 @@
-import { getGoogleAuth, isDriveId, notConnected, safeMessage, sendJson } from '../_google.js';
+import { getGoogleAuth, isDriveId, notConnected, requireSameOrigin, safeMessage, sendJson } from '../_google.js';
 
 // POST { driveFileId, title, description?, tags?, privacyStatus?, coverFileId? }
 // Streams the Drive file into a YouTube resumable upload in 8MB chunks.
@@ -23,6 +23,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return sendJson(res, 405, { error: 'method', message: 'Sirf POST.' });
   }
+  if (!requireSameOrigin(req, res)) return;
   const auth = await getGoogleAuth(req, res);
   if (!auth) return notConnected(res);
   const { driveFileId, title, description, tags, privacyStatus, coverFileId } =
@@ -58,6 +59,12 @@ export default async function handler(req, res) {
     const total = Number(meta.size || 0);
     if (!total) {
       return sendJson(res, 400, { error: 'empty_file', message: 'Video file khaali hai.' });
+    }
+    if (meta.mimeType && !String(meta.mimeType).startsWith('video/')) {
+      return sendJson(res, 400, { error: 'not_video', message: 'Drive file video nahi hai.' });
+    }
+    if (total > 2 * 1024 * 1024 * 1024) {
+      return sendJson(res, 413, { error: 'too_large', message: 'Video 2GB se bari hai, RELAYRA se publish nahi hogi.' });
     }
 
     // 1) Start resumable session
@@ -161,6 +168,7 @@ export default async function handler(req, res) {
           { headers: { Authorization: `Bearer ${auth.accessToken}` } }
         );
         if (!coverRes.ok) throw new Error('cover download fail');
+        if (Number(coverMeta.size || 0) > 10 * 1024 * 1024) throw new Error('Cover 10MB se bara hai.');
         const coverBuf = Buffer.from(await coverRes.arrayBuffer());
         const thumb = await fetch(
           `https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${encodeURIComponent(videoId)}`,
