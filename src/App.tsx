@@ -60,6 +60,7 @@ export default function App() {
     createWorkspace,
     renameWorkspace,
     authenticateLocalUser,
+    authenticateWithGoogle,
     signOutUser,
     completeOnboarding,
     resetDemoData,
@@ -71,6 +72,36 @@ export default function App() {
   const [view, setView] = useState<AppView>(() =>
     state.isDemo || state.user.isAuthenticated ? 'dashboard' : 'landing'
   );
+
+  // Continue with Google return / persistent session: verify the server
+  // session cookie once on load. Sign-out clears it server-side, so this
+  // never resurrects a signed-out session.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const auth = params.get('auth');
+    if (auth) {
+      params.delete('auth');
+      const qs = params.toString();
+      window.history.replaceState(null, '', qs ? `/?${qs}` : '/');
+    }
+    if (auth === 'error') {
+      pushToast('Google sign-in failed', 'Please try again, or use email and password.', 'error');
+      setView('auth');
+      return;
+    }
+    if (state.isDemo) return;
+    let cancelled = false;
+    fetch('/api/auth/google/session')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.authenticated || !data.email) return;
+        authenticateWithGoogle({ name: data.name || '', email: data.email, picture: data.picture });
+        setView('dashboard');
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Persistent sign-out: protected views are unreachable while signed out,
   // including after a reload or via landing "Get Started".
@@ -141,8 +172,7 @@ export default function App() {
     (i) => !i.hasVideo || !i.hasCover || !i.hasCaption || i.status === 'needs_review'
   ).length;
   const postsUsed = state.posts.length;
-  const totalIndexedSets = state.projects.reduce((sum, p) => sum + p.totalSets, 0);
-  const storageUsedGb = Math.round(totalIndexedSets * 0.14);
+  const storageUsedGb = 0; // real usage only; no estimated numbers
   const teamUsed = state.team.length;
   const connectedAccountsCount = state.integrations.filter((i) => i.connected).length;
 

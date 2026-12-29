@@ -233,6 +233,7 @@ export interface UserProfile {
   workspaceName: string;
   timezone: string;
   isAuthenticated: boolean;
+  authProvider?: 'google' | 'local';
 }
 
 export interface AutomationRule {
