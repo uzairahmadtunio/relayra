@@ -75,7 +75,7 @@ export function AuthScreen({
   return (
     <div className="min-h-screen grid lg:grid-cols-12 bg-[#F5F7FA]">
       {/* Dark Brand Panel */}
-      <div className="lg:col-span-5 bg-[#0A1128] text-white p-8 lg:p-12 flex flex-col justify-between">
+      <div className="hidden lg:col-span-5 bg-[#0A1128] text-white p-8 lg:p-12 lg:flex flex-col justify-between">
         <div>
           <button
             type="button"
@@ -118,9 +118,13 @@ export function AuthScreen({
       </div>
 
       {/* Form Panel */}
-      <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-10 lg:p-16">
+      <div className="order-first lg:order-none lg:col-span-7 flex items-start lg:items-center justify-center px-4 py-5 sm:p-10 lg:p-16">
         <div className="w-full max-w-md">
-          <div className="card-surface p-8">
+          <div className="lg:hidden mb-4 flex items-center justify-between gap-3">
+            <RelayraLogo />
+            <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] min-h-[44px]"><ArrowLeft className="w-4 h-4" />Back</button>
+          </div>
+          <div className="card-surface p-5 sm:p-8">
             <div className="mb-6">
               <h2 className="font-display text-2xl font-bold text-[#0A1128]">
                 {mode === 'login' ? 'Sign in to RELAYRA' : 'Create your workspace account'}

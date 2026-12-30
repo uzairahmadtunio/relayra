@@ -98,7 +98,6 @@ export function CreateProjectWizardModal({
     if (step === 1) {
       if (name.trim().length < 2) { setError('Enter a project name to continue.'); return; }
       if (platforms.length === 0) { setError('Select at least one publishing platform.'); return; }
-      if (!driveFolder) setDriveFolder(`/RELAYRA/${name.trim()}`);
     }
     if (step === 3 && conflicts.length) {
       setError(`${conflicts[0].targetLabel} already belongs to ${conflicts[0].otherProjectName}. One destination can serve one project — pick another or reassign it there first.`);
@@ -118,7 +117,7 @@ export function CreateProjectWizardModal({
     if (conflicts.length || driveConflict) { setError('Resolve the destination / Drive folder conflict before activating.'); return; }
     onCreate({
       name: name.trim(), description: description.trim(), platforms, totalSets, nextVideoNumber,
-      postingTimes, driveFolder: driveFolder.trim() || `/RELAYRA/${name.trim()}`,
+      postingTimes, driveFolder: driveFolder.trim(),
       driveSubfolders: { videos: videosDir.trim() || 'Videos', covers: coversDir.trim() || 'Covers', captions: captionsDir.trim() || 'Captions' },
       timezone, channelBindings: bindings, autoDetect, requireApproval, active: activate,
     });
@@ -133,14 +132,18 @@ export function CreateProjectWizardModal({
     { provider: 'tiktok' as const, title: 'TikTok accounts', list: conns.tiktok, configured: conns.tiktokConfigured, hint: 'Public posting after TikTok app approval.' },
   ];
 
+  const youtubeDests = conns.google.flatMap((c) => (c.channels || []).map((ch) => ({ conn: c, ch })));
+  const facebookDests = conns.meta.flatMap((c) => (c.pages || []).map((pg) => ({ conn: c, pg })));
+  const instagramDests = conns.meta.flatMap((c) => (c.instagram || []).map((ig) => ({ conn: c, ig })));
+
   return (
     <Modal open={open} onClose={close} title="Create Content Project"
       subtitle={`Step ${step} of 6 — ${STEP_LABELS[step - 1]}`} maxWidth="max-w-xl">
-      <div className="grid grid-cols-6 gap-1.5 mb-6" aria-label="Setup progress">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-x-2 gap-y-3 mb-6" aria-label="Setup progress">
         {STEP_LABELS.map((label, i) => (
           <div key={label} className="space-y-1.5 min-w-0">
             <div className={`h-1.5 rounded-full ${step >= i + 1 ? 'bg-[#16C784]' : 'bg-slate-200'}`} />
-            <p className={`text-[10px] sm:text-[11px] font-medium truncate ${step === i + 1 ? 'text-[#0A1128]' : 'text-[#64748B]'}`}>
+            <p className={`text-[11px] leading-tight font-medium whitespace-normal break-words ${step === i + 1 ? 'text-[#0A1128]' : 'text-[#64748B]'}`}>
               {i + 1}. {label}
             </p>
           </div>
@@ -201,14 +204,23 @@ export function CreateProjectWizardModal({
       {step === 3 && (
         <div className="space-y-3">
           <p className="text-xs text-[#64748B]">Choose the exact channel / Page / account this project publishes to. A destination already used by another project is blocked.</p>
+          {conns.loading && <p className="text-xs text-[#64748B]">Loading connected accounts…</p>}
+          {!conns.loading && (
+            <div className="rounded-lg bg-[#F5F7FA] border border-[#E6EBF1] p-3 text-xs text-[#334155] space-y-1">
+              <p><span className="font-semibold">Google:</span> {conns.google.length ? conns.google.map(connectionDisplayName).join(' · ') : 'none connected'}</p>
+              <p><span className="font-semibold">Meta:</span> {conns.meta.length ? conns.meta.map(connectionDisplayName).join(' · ') : 'none connected'}</p>
+              <p><span className="font-semibold">TikTok:</span> {conns.tiktok.length ? conns.tiktok.map(connectionDisplayName).join(' · ') : 'none connected'}</p>
+            </div>
+          )}
           {platforms.includes('youtube') && (
             <label className="block"><span className={labelCls}>YouTube channel</span>
               <select value={bindings.youtube ? `${bindings.youtube.connectionId}|${bindings.youtube.channelId}` : ''}
                 onChange={(e) => { const [connectionId, channelId] = e.target.value.split('|'); const ch = conns.google.find((c) => c.id === connectionId)?.channels?.find((x) => x.id === channelId);
                   setBindings((b) => ({ ...b, youtube: channelId ? { connectionId, channelId, channelTitle: ch?.title || channelId } : undefined })); }}
                 className={inputCls}>
-                <option value="">Decide later (default connected channel)</option>
-                {conns.google.flatMap((c) => (c.channels || []).map((ch) => <option key={`${c.id}|${ch.id}`} value={`${c.id}|${ch.id}`}>{ch.title} — {connectionDisplayName(c)}</option>))}
+                <option value="">{youtubeDests[0] ? `Decide later (default: ${youtubeDests[0].ch.title} — ${connectionDisplayName(youtubeDests[0].conn)})` : 'No YouTube channel connected yet'}</option>
+                {youtubeDests.map(({ conn: c, ch }) => <option key={`${c.id}|${ch.id}`} value={`${c.id}|${ch.id}`}>{ch.title} — {connectionDisplayName(c)}</option>)}
+                {conns.google.filter((c) => !(c.channels || []).length).map((c) => <option key={`nochannel-${c.id}`} value="" disabled>No channel on {connectionDisplayName(c)}</option>)}
               </select></label>
           )}
           {platforms.includes('facebook') && (
@@ -217,8 +229,9 @@ export function CreateProjectWizardModal({
                 onChange={(e) => { const [connectionId, pageId] = e.target.value.split('|'); const pg = conns.meta.find((c) => c.id === connectionId)?.pages?.find((x) => x.id === pageId);
                   setBindings((b) => ({ ...b, facebook: pageId ? { connectionId, pageId, pageName: pg?.name || pageId } : undefined })); }}
                 className={inputCls}>
-                <option value="">Decide later (default connected Page)</option>
-                {conns.meta.flatMap((c) => (c.pages || []).map((pg) => <option key={`${c.id}|${pg.id}`} value={`${c.id}|${pg.id}`}>{pg.name} — {connectionDisplayName(c)}</option>))}
+                <option value="">{facebookDests[0] ? `Decide later (default: ${facebookDests[0].pg.name} — ${connectionDisplayName(facebookDests[0].conn)})` : 'No Facebook Page connected yet'}</option>
+                {facebookDests.map(({ conn: c, pg }) => <option key={`${c.id}|${pg.id}`} value={`${c.id}|${pg.id}`}>{pg.name} — {connectionDisplayName(c)}</option>)}
+                {conns.meta.filter((c) => !(c.pages || []).length).map((c) => <option key={`nopage-${c.id}`} value="" disabled>No Page on {connectionDisplayName(c)}</option>)}
               </select></label>
           )}
           {platforms.includes('instagram') && (
@@ -227,8 +240,9 @@ export function CreateProjectWizardModal({
                 onChange={(e) => { const [connectionId, igId] = e.target.value.split('|'); const ig = conns.meta.find((c) => c.id === connectionId)?.instagram?.find((x) => x.id === igId);
                   setBindings((b) => ({ ...b, instagram: igId ? { connectionId, igId, username: ig?.username || ig?.pageName || igId } : undefined })); }}
                 className={inputCls}>
-                <option value="">Decide later (default connected Instagram)</option>
-                {conns.meta.flatMap((c) => (c.instagram || []).map((ig) => <option key={`${c.id}|${ig.id}`} value={`${c.id}|${ig.id}`}>@{ig.username || ig.pageName} — {connectionDisplayName(c)}</option>))}
+                <option value="">{instagramDests[0] ? `Decide later (default: @${instagramDests[0].ig.username || instagramDests[0].ig.pageName} — ${connectionDisplayName(instagramDests[0].conn)})` : 'No Instagram account linked yet'}</option>
+                {instagramDests.map(({ conn: c, ig }) => <option key={`${c.id}|${ig.id}`} value={`${c.id}|${ig.id}`}>@{ig.username || ig.pageName} — {connectionDisplayName(c)}</option>)}
+                {conns.meta.filter((c) => !(c.instagram || []).length).map((c) => <option key={`noig-${c.id}`} value="" disabled>No Instagram linked to {connectionDisplayName(c)}</option>)}
               </select></label>
           )}
           {platforms.includes('tiktok') && (
@@ -237,7 +251,7 @@ export function CreateProjectWizardModal({
                 onChange={(e) => { const conn = conns.tiktok.find((c) => c.id === e.target.value);
                   setBindings((b) => ({ ...b, tiktok: conn ? { connectionId: conn.id, openId: conn.accountId, username: conn.accountLabel } : undefined })); }}
                 className={inputCls}>
-                <option value="">Decide later (default connected TikTok)</option>
+                <option value="">{conns.tiktok[0] ? `Decide later (default: ${connectionDisplayName(conns.tiktok[0])})` : 'No TikTok account connected yet'}</option>
                 {conns.tiktok.map((c) => <option key={c.id} value={c.id}>{connectionDisplayName(c)}</option>)}
               </select></label>
           )}
@@ -261,7 +275,7 @@ export function CreateProjectWizardModal({
               {conns.google.map((c) => <option key={c.id} value={c.id}>{connectionDisplayName(c)}</option>)}
             </select></label>
           <div><label className={labelCls}>Drive root folder</label>
-            <input value={driveFolder} onChange={(e) => setDriveFolder(e.target.value)} className={`${inputCls} font-mono`} /></div>
+            <input value={driveFolder} onChange={(e) => setDriveFolder(e.target.value)} placeholder="Paste folder ID or type folder path" className={`${inputCls} font-mono`} /></div>
           {driveConflict && (
             <p className="text-xs font-medium text-red-600 flex gap-1.5" role="alert">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -360,6 +374,7 @@ export function CreateProjectWizardModal({
 
 export function ContentProjectsView({
   projects,
+  allProjects,
   onToggleActive,
   onSkipNext,
   onUpdateProject,
@@ -367,6 +382,7 @@ export function ContentProjectsView({
   onOpenWizard,
 }: {
   projects: Project[];
+  allProjects?: Project[];
   onToggleActive: (id: string) => void;
   onSkipNext: (id: string) => void;
   onUpdateProject: (id: string, updates: Partial<Project>) => void;
@@ -461,12 +477,12 @@ export function ContentProjectsView({
       setEditError('Select at least one platform.');
       return;
     }
-    const conflicts = findDestinationConflicts(projects, editBindings, editing.id);
+    const conflicts = findDestinationConflicts(allProjects || projects, editBindings, editing.id);
     if (conflicts.length) {
       setEditError(`${conflicts[0].targetLabel} already belongs to ${conflicts[0].otherProjectName}. One destination can serve one project.`);
       return;
     }
-    const driveConflict = findDriveFolderConflict(projects, editFolder, editBindings, editing.id);
+    const driveConflict = findDriveFolderConflict(allProjects || projects, editFolder, editBindings, editing.id);
     if (driveConflict) {
       setEditError(`That Drive folder is already monitored by ${driveConflict.name}. Choose a different folder.`);
       return;

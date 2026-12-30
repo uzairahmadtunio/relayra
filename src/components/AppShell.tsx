@@ -474,7 +474,7 @@ export function AppShell({
       </nav>
 
       {/* Plan Card using real usage count */}
-      <div className="p-3 shrink-0 space-y-3">
+      <div className="p-3 shrink-0 space-y-3 max-lg:hidden">
         <div className="rounded-xl bg-[#121D3D] border border-[#1E2E58] p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-white">{billing.plan} Tier</span>
@@ -596,7 +596,7 @@ export function AppShell({
                 {activeWorkspace?.name || meta.section}
               </span>
               <span className="hidden xl:inline text-slate-300">/</span>
-              <span className="font-semibold text-[#0A1128] truncate">{meta.title}</span>
+              <span className="font-semibold text-[#0A1128] whitespace-nowrap text-[13px] sm:text-sm">{meta.title}</span>
             </div>
           </div>
 
@@ -605,7 +605,7 @@ export function AppShell({
             value={selectedProjectId}
             aria-label="Filter by project"
             onChange={(e) => onSelectProject?.(e.target.value)}
-            className="rounded-lg border border-[#E6EBF1] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#101828] min-h-[38px] max-w-[150px] sm:max-w-[200px] truncate"
+            className="rounded-lg border border-[#E6EBF1] bg-white px-2 py-1.5 text-[11px] sm:text-xs font-semibold text-[#101828] min-h-[38px] w-[96px] sm:w-[160px] shrink-0 truncate"
           >
             <option value="all">All projects</option>
             {projects.map((pr) => (
@@ -880,7 +880,7 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate('composer')}
               title="New Post (Shortcut: n)"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
             >
               <PenSquare className="w-3.5 h-3.5" />
               New Post
@@ -897,7 +897,7 @@ export function AppShell({
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Primary mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-16 pb-[env(safe-area-inset-bottom)] bg-white border-t border-[#E6EBF1] grid grid-cols-5"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-[calc(64px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-white border-t border-[#E6EBF1] grid grid-cols-5"
       >
         {mobileTabs.map((tab) => {
           const Icon = tab.icon;
@@ -914,12 +914,12 @@ export function AppShell({
                   handleNav(tab.id);
                 }
               }}
-              className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors min-h-[44px] ${
+              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 leading-none text-[11px] font-medium transition-colors min-h-[44px] ${
                 active ? 'text-[#0F9D68]' : 'text-[#64748B]'
               }`}
             >
-              <Icon className="w-5 h-5" />
-              <span>{tab.label}</span>
+              <Icon className="w-5 h-5 shrink-0" />
+              <span className="leading-none">{tab.label}</span>
             </button>
           );
         })}

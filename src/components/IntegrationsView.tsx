@@ -136,7 +136,7 @@ export function IntegrationsView({
             { provider: 'tiktok' as ConnectionProvider, title: 'TikTok Accounts', list: conns.tiktok, configured: conns.tiktokConfigured,
               detail: (c: ConnectionSummary) => (c.tokenExpired ? 'Token expired — reconnect' : 'Connected') },
             { provider: 'google' as ConnectionProvider, title: 'Google Drive', list: conns.google, configured: true, drive: true,
-              detail: (c: ConnectionSummary) => c.driveUser?.emailAddress || c.accountLabel },
+              detail: (c: ConnectionSummary) => c.driveUser?.displayName && c.driveUser.displayName !== c.accountLabel && c.driveUser.displayName !== c.driveUser.emailAddress ? c.driveUser.displayName : 'Drive ready for folder scans' },
           ]).map((card) => {
             const unhealthy = card.list.filter((c) => c.tokenExpired).length;
             const health = conns.loading ? 'Checking…' : !card.configured ? 'Setup pending'
@@ -191,10 +191,17 @@ export function IntegrationsView({
           const tiktokConnected = isTikTok && Boolean(tiktok?.connected) && !tiktok?.tokenExpired;
           const tiktokPending = isTikTok && tiktok !== null && !tiktokConnected;
           const isTikTokPending = tiktokPending;
-          const realGoogle = isGoogleItem(item.id) && googleConnected;
-          const googlePending = isGoogleItem(item.id) && google !== null && !googleConnected;
+          const youtubeReady = item.id === 'youtube' && Boolean(google?.channels?.length);
+          const driveReady = item.id === 'google-drive' && googleConnected;
+          const realGoogle = youtubeReady || driveReady;
+          const googleNoChannel = item.id === 'youtube' && googleConnected && !youtubeReady;
+          const googlePending = isGoogleItem(item.id) && google !== null && !realGoogle;
           const realMeta = isMetaItem(item.id) && metaConnected && Boolean(metaHandle(item.id));
+          const metaNoDestination = isMetaItem(item.id) && metaConnected && !realMeta;
           const metaPending = isMetaItem(item.id) && meta !== null && !realMeta;
+          const linkedProjectCount = projects.filter((pr) =>
+            item.id === 'google-drive' ? Boolean(pr.driveFolder) : pr.platforms.includes(item.id as Platform)
+          ).length;
           // While the real status request is in flight, never flash the seed/demo
           // "Connected" placeholder — show a neutral loading skeleton instead.
           const statusLoading =
@@ -225,8 +232,14 @@ export function IntegrationsView({
               ? tiktok?.user?.username
                 ? `@${tiktok.user.username}`
                 : tiktok?.user?.displayName || 'TikTok connected'
-              : realGoogle
-                ? realHandle(item.id)
+              : googleNoChannel
+                ? `Google connected · No YouTube channel (${google?.email || 'account'})`
+                : realGoogle
+                  ? realHandle(item.id)
+                : metaNoDestination
+                  ? item.id === 'instagram'
+                    ? 'Meta connected · No Instagram linked to a Page'
+                    : 'Meta connected · No Facebook Page selected'
                 : realMeta
                   ? metaHandle(item.id)
                   : googlePending
@@ -266,7 +279,15 @@ export function IntegrationsView({
 
                 {/* Setup note */}
                 <div className="mt-4 rounded-lg bg-[#F5F7FA] border border-[#E6EBF1] p-3">
-                  <p className="text-xs text-[#334155] leading-relaxed">{item.note}</p>
+                  <p className="text-xs text-[#334155] leading-relaxed">{
+                      googleNoChannel
+                        ? 'Google is connected, but this Gmail has no YouTube channel. Connect a Gmail that owns a channel, or create a channel first.'
+                        : metaNoDestination && item.id === 'instagram'
+                          ? 'Meta is connected, but no Instagram Business/Creator account is linked to your Pages yet. Link it in Meta, then reconnect.'
+                          : realGoogle || realMeta || tiktokConnected
+                            ? 'Connected and ready. Assign the exact destination per project in Content → Edit.'
+                            : item.note
+                    }</p>
                 </div>
               </div>
 
@@ -281,7 +302,7 @@ export function IntegrationsView({
                     <span className="text-[#64748B] truncate font-mono">{shownHandle}</span>
                   )}
                   <span className="text-[#64748B] tabular-nums shrink-0">
-                    {item.linkedProjects} {item.linkedProjects === 1 ? 'project' : 'projects'}
+                    {linkedProjectCount} {linkedProjectCount === 1 ? 'project' : 'projects'}
                   </span>
                 </div>
 
@@ -297,7 +318,7 @@ export function IntegrationsView({
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
                     >
                       <Link2 className="w-3.5 h-3.5" />
-                      Connect {item.name}
+                      {metaNoDestination ? (item.id === 'instagram' ? 'Link Instagram via Meta' : 'Reconnect Meta') : `Connect ${item.name}`}
                     </a>
                   ) : metaPending ? (
                     <button
@@ -320,9 +341,9 @@ export function IntegrationsView({
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
                     >
                       <Link2 className="w-3.5 h-3.5" />
-                      Connect {item.name}
+                      {googleNoChannel ? 'Connect Gmail with channel' : `Connect ${item.name}`}
                     </a>
-                  ) : item.connected || realGoogle || tiktokConnected ? (
+                  ) : realGoogle || realMeta || tiktokConnected ? (
                     <button
                       type="button"
                       onClick={() => setManagingId(item.id)}
