@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -24,6 +24,12 @@ export function OnboardingModal({
   onOpenAutomation: () => void;
 }) {
   const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onSkip(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onSkip]);
 
   if (!open) return null;
 
@@ -179,7 +185,7 @@ export function OnboardingModal({
               onClick={onSkip}
               className="text-xs font-semibold text-[#64748B] hover:text-[#0A1128] px-2 py-2 min-h-[40px] self-start sm:self-auto"
             >
-              Skip for now
+              Skip onboarding
             </button>
 
             <div className="flex flex-wrap items-center gap-2">

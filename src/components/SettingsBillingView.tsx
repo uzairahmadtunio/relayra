@@ -28,6 +28,8 @@ export function SettingsBillingView({
   onDisconnectAllAccounts,
   onResetDemo,
   onSignOut,
+  defaultPostingTimes = [],
+  onSetPostingTimes,
 }: {
   tab: SettingsTab;
   onTabChange: (tab: SettingsTab) => void;
@@ -44,6 +46,8 @@ export function SettingsBillingView({
   onDisconnectAllAccounts: () => void;
   onResetDemo?: () => void;
   onSignOut: () => void;
+  defaultPostingTimes?: string[];
+  onSetPostingTimes?: (times:string[])=>void;
 }) {
   const [name, setName] = useState(user.name);
   const [workspaceName, setWorkspaceName] = useState(user.workspaceName);
@@ -51,6 +55,8 @@ export function SettingsBillingView({
   const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
   const [workspaceError, setWorkspaceError] = useState('');
   const [profileError, setProfileError] = useState('');
+  const [postingTimesText, setPostingTimesText] = useState(defaultPostingTimes.join(', '));
+  useEffect(()=>setPostingTimesText(defaultPostingTimes.join(', ')),[defaultPostingTimes.join(',')]);
 
   useEffect(() => {
     setName(user.name);
@@ -154,6 +160,10 @@ export function SettingsBillingView({
               </div>
             </div>
 
+            <div><label className="block text-xs font-semibold text-[#0A1128] mb-1.5">Default posting times (24-hour, comma separated)</label>
+            <input value={postingTimesText} onChange={e=>setPostingTimesText(e.target.value)} placeholder="09:00, 13:00, 20:30" className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm min-h-[44px]"/>
+            <p className="text-xs text-[#64748B] mt-1">Composer starts at the first time and offers these as quick picks.</p>
+            <button type="button" onClick={()=>onSetPostingTimes?.(postingTimesText.split(',').map(x=>x.trim()).filter(Boolean))} className="mt-2 px-4 py-2 rounded-lg border border-[#E6EBF1] text-sm font-semibold min-h-[40px]">Save posting times</button></div>
             {workspaceError && (
               <p className="text-xs font-medium text-red-600" role="alert">{workspaceError}</p>
             )}

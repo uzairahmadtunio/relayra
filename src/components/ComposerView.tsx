@@ -13,7 +13,7 @@ import {
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { MediaThumbnail } from './UiPrimitives';
 import { formatDateKey, isValidTime } from '../store/seedData';
-import type { DraftPost, Platform, Project } from '../types';
+import type { BrandVoice, CaptionSignature, ContentIdea, ContentLabel, DraftPost, HashtagGroup, Platform, Project } from '../types';
 
 const PLATFORMS: Platform[] = ['youtube', 'instagram', 'facebook', 'tiktok'];
 const MAX_CHARS = 2200;
@@ -27,6 +27,8 @@ export function ComposerView({
   onDeleteDraft,
   onGoToQueue,
   onGoToCalendar,
+  signatures = [], hashtagGroups = [], labels = [], brandVoices = [], defaultPostingTimes = [], initialIdea,
+  onSaveSignature, onDeleteSignature, onSaveHashtagGroup, onDeleteHashtagGroup, onSaveLabel, onDeleteLabel,
 }: {
   projects: Project[];
   drafts: DraftPost[];
@@ -40,6 +42,7 @@ export function ComposerView({
     time: string;
     thumbnail?: string;
     fromDraftId?: string;
+    labels?: string[]; firstComment?: string; recurrence?: {frequency:'daily'|'weekly';occurrences:number};
   }) => void;
   onSaveDraft: (payload: {
     id?: string;
@@ -50,16 +53,25 @@ export function ComposerView({
     date: string;
     time: string;
     thumbnail?: string;
+    labels?: string[]; firstComment?: string;
   }) => void;
   onDeleteDraft: (id: string) => void;
   onGoToQueue: () => void;
   onGoToCalendar: () => void;
+  signatures?: CaptionSignature[]; hashtagGroups?: HashtagGroup[]; labels?: ContentLabel[]; brandVoices?: BrandVoice[];
+  defaultPostingTimes?: string[]; initialIdea?: ContentIdea | null;
+  onSaveSignature?: (n:string,t:string)=>void; onDeleteSignature?: (id:string)=>void;
+  onSaveHashtagGroup?: (n:string,t:string)=>void; onDeleteHashtagGroup?: (id:string)=>void;
+  onSaveLabel?: (n:string,c:string)=>void; onDeleteLabel?: (id:string)=>void;
 }) {
   const defaultProject = projects[0];
   const [editingDraftId, setEditingDraftId] = useState<string | undefined>(undefined);
-  const [projectId, setProjectId] = useState(defaultProject?.id ?? '');
-  const [title, setTitle] = useState('');
-  const [caption, setCaption] = useState('');
+  const [projectId, setProjectId] = useState(initialIdea?.projectId && projects.some(p=>p.id===initialIdea.projectId) ? initialIdea.projectId : defaultProject?.id ?? '');
+  const [title, setTitle] = useState(initialIdea?.title ?? '');
+  const [caption, setCaption] = useState(initialIdea ? [initialIdea.notes, initialIdea.labels.map(l=>'#'+l.replace(/\s+/g,'')).join(' ')].filter(Boolean).join('\n\n') : '');
+  const [firstComment,setFirstComment]=useState(''); const [selectedLabels,setSelectedLabels]=useState<string[]>(initialIdea?.labels??[]);
+  const [recurring,setRecurring]=useState(false); const [frequency,setFrequency]=useState<'daily'|'weekly'>('weekly'); const [occurrences,setOccurrences]=useState(4);
+  const [newSig,setNewSig]=useState({name:'',text:''}); const [newHash,setNewHash]=useState({name:'',text:''}); const [newLabel,setNewLabel]=useState('');
   const [selectedPlatforms, setSelectedPlatforms] = useState<Platform[]>(
     defaultProject?.platforms ?? ['instagram', 'youtube']
   );
@@ -69,7 +81,7 @@ export function ComposerView({
     d.setDate(d.getDate() + 1);
     return formatDateKey(d);
   });
-  const [time, setTime] = useState('17:30');
+  const [time, setTime] = useState(defaultPostingTimes[0] ?? '17:30');
   const [mediaFileName, setMediaFileName] = useState<string | null>(null);
   const [mediaPreview, setMediaPreview] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -175,6 +187,8 @@ export function ComposerView({
       time,
       thumbnail: mediaPreview ?? activeProject.thumbnail,
       fromDraftId: editingDraftId,
+      labels: selectedLabels, firstComment,
+      recurrence: recurring ? {frequency, occurrences} : undefined,
     });
     resetForm();
   };
@@ -199,6 +213,7 @@ export function ComposerView({
       date,
       time,
       thumbnail: mediaPreview ?? activeProject.thumbnail,
+      labels: selectedLabels, firstComment,
     });
     resetForm();
   };
@@ -212,6 +227,7 @@ export function ComposerView({
     setDate(draft.date);
     setTime(draft.time);
     setMediaPreview(draft.thumbnail);
+    setSelectedLabels(draft.labels??[]); setFirstComment(draft.firstComment??'');
     setCaptionError('');
     setPlatformError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -414,6 +430,28 @@ export function ComposerView({
               {captionError && (
                 <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">{captionError}</p>
               )}
+            </div>
+
+            <div className="space-y-4 pt-2 border-t border-[#E6EBF1]">
+              <div><label className="block text-xs font-semibold mb-1.5">First comment (optional)</label>
+              <textarea rows={2} value={firstComment} onChange={e=>setFirstComment(e.target.value)} placeholder="Posted as the first comment where the platform supports it" className="w-full rounded-xl border border-[#E6EBF1] px-3.5 py-2.5 text-sm"/></div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div><label className="block text-xs font-semibold mb-1.5">Signature</label><div className="flex gap-1.5"><select defaultValue="" onChange={e=>{const x=signatures.find(i=>i.id===e.target.value); if(x)setCaption(c=>(c.trim()?c.trim()+'\n\n':'')+x.text); e.target.value='';}} className="flex-1 min-w-0 rounded-xl border border-[#E6EBF1] px-3 py-2.5 text-sm min-h-[44px]"><option value="">Insert signature…</option>{signatures.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+                <div className="flex gap-1.5 mt-1.5"><input value={newSig.name} onChange={e=>setNewSig({...newSig,name:e.target.value})} placeholder="Name" className="w-24 rounded-lg border border-[#E6EBF1] px-2 py-2 text-xs"/><input value={newSig.text} onChange={e=>setNewSig({...newSig,text:e.target.value})} placeholder="Signature text" className="flex-1 min-w-0 rounded-lg border border-[#E6EBF1] px-2 py-2 text-xs"/><button type="button" onClick={()=>{onSaveSignature?.(newSig.name,newSig.text);setNewSig({name:'',text:''});}} className="px-2.5 rounded-lg border border-[#E6EBF1] text-xs font-semibold">Save</button></div>
+                {signatures.map(x=><span key={x.id} className="inline-flex items-center gap-1 mr-1 mt-1.5 text-[11px] bg-slate-100 rounded-full px-2 py-1">{x.name}<button type="button" aria-label={`Delete signature ${x.name}`} onClick={()=>onDeleteSignature?.(x.id)}>×</button></span>)}</div>
+                <div><label className="block text-xs font-semibold mb-1.5">Hashtag group</label><select defaultValue="" onChange={e=>{const x=hashtagGroups.find(i=>i.id===e.target.value); if(x)setCaption(c=>(c.trim()?c.trim()+'\n\n':'')+x.hashtags); e.target.value='';}} className="w-full rounded-xl border border-[#E6EBF1] px-3 py-2.5 text-sm min-h-[44px]"><option value="">Insert hashtags…</option>{hashtagGroups.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>
+                <div className="flex gap-1.5 mt-1.5"><input value={newHash.name} onChange={e=>setNewHash({...newHash,name:e.target.value})} placeholder="Name" className="w-24 rounded-lg border border-[#E6EBF1] px-2 py-2 text-xs"/><input value={newHash.text} onChange={e=>setNewHash({...newHash,text:e.target.value})} placeholder="#one #two" className="flex-1 min-w-0 rounded-lg border border-[#E6EBF1] px-2 py-2 text-xs"/><button type="button" onClick={()=>{onSaveHashtagGroup?.(newHash.name,newHash.text);setNewHash({name:'',text:''});}} className="px-2.5 rounded-lg border border-[#E6EBF1] text-xs font-semibold">Save</button></div>
+                {hashtagGroups.map(x=><span key={x.id} className="inline-flex items-center gap-1 mr-1 mt-1.5 text-[11px] bg-slate-100 rounded-full px-2 py-1">{x.name}<button type="button" aria-label={`Delete hashtag group ${x.name}`} onClick={()=>onDeleteHashtagGroup?.(x.id)}>×</button></span>)}</div>
+              </div>
+              <div><label className="block text-xs font-semibold mb-1.5">Labels</label><div className="flex flex-wrap gap-1.5">
+                {labels.map(l=>{const on=selectedLabels.includes(l.name);return <button type="button" key={l.id} onClick={()=>setSelectedLabels(on?selectedLabels.filter(x=>x!==l.name):[...selectedLabels,l.name])} className={`px-2.5 py-1.5 rounded-full text-xs font-semibold border ${on?'text-white':'bg-white'}`} style={on?{background:l.color,borderColor:l.color}:{borderColor:l.color,color:l.color}}>{l.name}</button>;})}
+                <input value={newLabel} onChange={e=>setNewLabel(e.target.value)} placeholder="New label" className="rounded-full border border-[#E6EBF1] px-3 py-1.5 text-xs"/>
+                <button type="button" onClick={()=>{onSaveLabel?.(newLabel,'#0F9D68'); if(newLabel.trim())setSelectedLabels([...selectedLabels,newLabel.trim()]); setNewLabel('');}} className="px-2.5 py-1.5 rounded-full border border-[#E6EBF1] text-xs font-semibold">Add</button>
+              </div></div>
+              {brandVoices.length>0&&<div><label className="block text-xs font-semibold mb-1.5">Brand voice</label><select defaultValue="" onChange={e=>{const x=brandVoices.find(i=>i.id===e.target.value); if(x&&x.sampleCaption)setCaption(x.sampleCaption); e.target.value='';}} className="w-full rounded-xl border border-[#E6EBF1] px-3 py-2.5 text-sm min-h-[44px]"><option value="">Apply sample caption…</option>{brandVoices.map(x=><option key={x.id} value={x.id}>{x.name}{x.tone?` — ${x.tone}`:''}</option>)}</select><p className="text-[11px] text-[#64748B] mt-1">Manage voices in Library. Applying replaces the caption with its sample.</p></div>}
+              <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={recurring} onChange={e=>setRecurring(e.target.checked)} className="w-4 h-4 accent-[#16C784]"/>Recurring schedule</label>
+              {recurring&&<div className="grid grid-cols-2 gap-3"><select value={frequency} onChange={e=>setFrequency(e.target.value as any)} className="rounded-xl border border-[#E6EBF1] px-3 py-2.5 text-sm min-h-[44px]"><option value="daily">Every day</option><option value="weekly">Every week</option></select><label className="text-xs font-semibold">Occurrences (2–12)<input type="number" min={2} max={12} value={occurrences} onChange={e=>setOccurrences(Math.min(12,Math.max(2,Number(e.target.value)||2)))} className="mt-1 w-full rounded-xl border border-[#E6EBF1] px-3 py-2.5 text-sm min-h-[44px]"/></label></div>}
+              {defaultPostingTimes.length>0&&<div className="flex flex-wrap gap-1.5"><span className="text-xs font-semibold py-1.5">Default times:</span>{defaultPostingTimes.map(t=><button type="button" key={t} onClick={()=>setTime(t)} className={`px-2.5 py-1.5 rounded-full text-xs font-mono border ${time===t?'bg-[#E8F9F2] border-[#16C784]':'border-[#E6EBF1]'}`}>{t}</button>)}</div>}
             </div>
 
             <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-[#E6EBF1]">

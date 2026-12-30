@@ -14,6 +14,7 @@ import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { MediaThumbnail, Modal, StatusIndicator } from './UiPrimitives';
 import { INBOX_STATUS_META } from '../store/seedData';
 import { destinationLabel, projectDestinationSummary } from './projectGuards';
+import { ContentTools } from './ContentTools';
 import type {
   InboxPackageStatus,
   DraftPost,
@@ -42,6 +43,7 @@ export function ContentLibraryView({
   drafts = [],
   onOpenAutomation,
   onOpenComposer,
+  albums = [], voices = [], onSaveAlbum, onDeleteAlbum, onAddAlbumItem, onDeleteAlbumItem, onSaveVoice, onDeleteVoice,
 }: {
   packages: SmartInboxPackage[];
   projects: Project[];
@@ -49,6 +51,7 @@ export function ContentLibraryView({
   drafts?: DraftPost[];
   onOpenAutomation: () => void;
   onOpenComposer: () => void;
+  albums?: any[]; voices?: any[]; onSaveAlbum?: any; onDeleteAlbum?: any; onAddAlbumItem?: any; onDeleteAlbumItem?: any; onSaveVoice?: any; onDeleteVoice?: any;
 }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<InboxPackageStatus | 'all'>('all');
@@ -308,6 +311,7 @@ export function ContentLibraryView({
       )}
 
       {/* Package Preview Modal */}
+      {onSaveAlbum && <ContentTools albums={albums} voices={voices} onSaveAlbum={onSaveAlbum} onDeleteAlbum={onDeleteAlbum} onAddItem={onAddAlbumItem} onDeleteItem={onDeleteAlbumItem} onSaveVoice={onSaveVoice} onDeleteVoice={onDeleteVoice} />}
       <Modal
         open={Boolean(previewPkg)}
         onClose={() => setPreviewPkg(null)}
