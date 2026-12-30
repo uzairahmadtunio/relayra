@@ -530,7 +530,7 @@ export function useRelayraStore() {
           channelBindings: payload.channelBindings,
           autoDetect: payload.autoDetect ?? true,
           requireApproval: payload.requireApproval ?? true,
-          driveFolder: payload.driveFolder || `/RELAYRA/${payload.name}`,
+          driveFolder: payload.driveFolder || '',
           driveSubfolders: payload.driveSubfolders,
           accentColor: '#16C784',
           thumbnail: ASSETS.thumbBrandrise,
