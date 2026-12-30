@@ -18,7 +18,7 @@ export type AppView =
 
 export type SettingsTab = 'profile' | 'billing' | 'notifications' | 'workspace';
 
-export type PostStatus = 'scheduled' | 'publishing' | 'published' | 'failed' | 'draft';
+export type PostStatus = 'scheduled' | 'publishing' | 'published' | 'failed' | 'draft' | 'paused' | 'skipped';
 
 export type InboxPackageStatus =
   | 'detected'

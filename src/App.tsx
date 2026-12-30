@@ -23,6 +23,13 @@ import { DEFAULT_WORKSPACE_ID } from './store/seedData';
 import { useRelayraStore } from './store/useRelayraStore';
 import type { AppView, SettingsTab } from './types';
 
+const APP_VIEWS: AppView[] = ['landing','auth','dashboard','content','library','composer','calendar','queue','analytics','automation','team','integrations','mapping','settings'];
+const SETTINGS_TABS: SettingsTab[] = ['profile','billing','notifications','workspace'];
+function viewFromHash(): AppView | null {
+  const seg = window.location.hash.replace(/^#\/?/, '').split('/')[0];
+  return (APP_VIEWS as string[]).includes(seg) ? (seg as AppView) : null;
+}
+
 export default function App() {
   const {
     state,
@@ -40,6 +47,8 @@ export default function App() {
     markPostPublished,
     retryPost,
     deletePost,
+    updateQueuedPost,
+    setQueuedPostStatus,
     updateAutomation,
     toggleAutomationRule,
     approveInboxPackage,
@@ -70,9 +79,37 @@ export default function App() {
     publishDuePost,
   } = useRelayraStore();
 
-  const [view, setView] = useState<AppView>(() =>
-    state.isDemo || state.user.isAuthenticated ? 'dashboard' : 'landing'
-  );
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(() => {
+    const tab = window.location.hash.split('/')[2];
+    return SETTINGS_TABS.includes(tab as SettingsTab) ? (tab as SettingsTab) : 'workspace';
+  });
+  const [view, setViewState] = useState<AppView>(() => {
+    const fromHash = viewFromHash();
+    if (fromHash) return fromHash;
+    return state.isDemo || state.user.isAuthenticated ? 'dashboard' : 'landing';
+  });
+  const setView = (next: AppView) => {
+    setViewState(next);
+    const target = `#/${next}`;
+    if (window.location.hash !== target) window.history.pushState(null, '', target);
+  };
+  // Back/forward + pasted deep links drive the view; protected views still
+  // bounce to auth via the sign-out guard below.
+  useEffect(() => {
+    const onHash = () => {
+      const next = viewFromHash();
+      if (next) {
+        setViewState(next);
+        const tab = window.location.hash.split('/')[2];
+        if (next === 'settings' && tab && SETTINGS_TABS.includes(tab as SettingsTab)) {
+          setSettingsTab(tab as SettingsTab);
+        }
+      }
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Continue with Google return / persistent session: verify the server
   // session cookie once on load. Sign-out clears it server-side, so this
@@ -111,7 +148,6 @@ export default function App() {
       setView('auth');
     }
   }, [view, state.isDemo, state.user.isAuthenticated]);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>('workspace');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
   const [composerInitialDate, setComposerInitialDate] = useState<string | undefined>(undefined);
@@ -210,7 +246,8 @@ export default function App() {
 
   const openSettingsTab = (tab: SettingsTab) => {
     setSettingsTab(tab);
-    setView('settings');
+    setViewState('settings');
+    window.history.pushState(null, '', `#/settings/${tab}`);
   };
 
   const openComposerForDate = (dateKey: string) => {
@@ -375,6 +412,8 @@ export default function App() {
                 onRetry={retryPost}
                 onMarkPublished={markPostPublished}
                 onDelete={deletePost}
+                onUpdatePost={updateQueuedPost}
+                onSetPostStatus={setQueuedPostStatus}
                 onOpenComposer={() => {
                   setComposerInitialDate(undefined);
                   setView('composer');
@@ -438,7 +477,7 @@ export default function App() {
             {view === 'settings' && (
               <SettingsBillingView
                 tab={settingsTab}
-                onTabChange={setSettingsTab}
+                onTabChange={openSettingsTab}
                 user={state.user}
                 billing={state.billing}
                 notifications={state.notifications}
