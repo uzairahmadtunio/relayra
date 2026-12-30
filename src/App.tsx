@@ -302,6 +302,7 @@ export default function App() {
             {view === 'content' && (
               <ContentProjectsView
                 projects={scopedProjects}
+                posts={wsPosts}
                 allProjects={wsProjects}
                 onToggleActive={toggleProjectActive}
                 onSkipNext={skipNextVideo}
