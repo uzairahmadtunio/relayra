@@ -12,6 +12,7 @@ import {
 } from './components/ContentProjectsView';
 import { DashboardView } from './components/DashboardView';
 import { IntegrationsView } from './components/IntegrationsView';
+import { ProjectMappingView } from './components/ProjectMappingView';
 import { LandingPage } from './components/LandingPage';
 import { OnboardingModal } from './components/OnboardingModal';
 import { QueueView } from './components/QueueView';
@@ -180,6 +181,23 @@ export default function App() {
   const scopedFolders = wsFolders.filter((f) => inScope(f.projectId));
   const scopedDetections = wsDetections.filter((d) => inScope(d.projectId));
   const scopedDrafts = wsDrafts.filter((d) => inScope(d.projectId));
+  // Recent Activity + notifications: workspace-scoped always; when a project
+  // is selected, only that project's items (unstamped legacy items were
+  // pinned to their saved workspace on load).
+  const wsActivities = state.activities.filter(
+    (ev) => !ev.workspaceId || ev.workspaceId === state.activeWorkspaceId
+  );
+  const scopedActivities =
+    effectiveProjectId === 'all'
+      ? wsActivities
+      : wsActivities.filter((ev) => ev.projectId === effectiveProjectId);
+  const wsNotifications = state.notificationItems.filter(
+    (n) => !n.workspaceId || n.workspaceId === state.activeWorkspaceId
+  );
+  const scopedNotifications =
+    effectiveProjectId === 'all'
+      ? wsNotifications
+      : wsNotifications.filter((n) => n.projectId === effectiveProjectId);
 
   const failedCount = wsPosts.filter((p) => p.status === 'failed').length;
   const attentionCount = wsInbox.filter(
@@ -254,7 +272,7 @@ export default function App() {
         billing={state.billing}
         projects={wsProjects}
         posts={wsPosts}
-        notificationItems={state.notificationItems}
+        notificationItems={scopedNotifications}
         onMarkNotificationRead={markNotificationRead}
         onMarkAllNotificationsRead={markAllNotificationsRead}
         postsUsed={postsUsed}
@@ -275,7 +293,7 @@ export default function App() {
                 projects={scopedProjects}
                 posts={scopedPosts}
                 inbox={scopedInbox}
-                activities={effectiveProjectId === 'all' ? state.activities : state.activities.filter((ev) => scopedProjects.some((pr) => ev.target === pr.name || ev.target.startsWith(`${pr.name} `) || ev.target.startsWith(`${pr.name} ·`)))}
+                activities={scopedActivities}
                 onNavigate={setView}
                 onOpenNewProject={() => setWizardOpen(true)}
               />
@@ -365,7 +383,7 @@ export default function App() {
             )}
 
             {view === 'analytics' && (
-              <AnalyticsView posts={scopedPosts} activities={state.activities} />
+              <AnalyticsView posts={scopedPosts} activities={scopedActivities} />
             )}
 
             {view === 'automation' && (
@@ -403,6 +421,15 @@ export default function App() {
                 workspaceId={state.activeWorkspaceId}
                 integrations={state.integrations}
                 onToggleIntegration={toggleIntegration}
+                onPushToast={pushToast}
+              />
+            )}
+
+            {view === 'mapping' && (
+              <ProjectMappingView
+                projects={wsProjects}
+                workspaceId={state.activeWorkspaceId}
+                onUpdateProject={updateProject}
                 onPushToast={pushToast}
               />
             )}

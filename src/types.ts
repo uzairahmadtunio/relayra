@@ -13,6 +13,7 @@ export type AppView =
   | 'automation'
   | 'team'
   | 'integrations'
+  | 'mapping'
   | 'settings';
 
 export type SettingsTab = 'profile' | 'billing' | 'notifications' | 'workspace';
@@ -221,6 +222,8 @@ export interface IntegrationItem {
 
 export interface ActivityEvent {
   id: string;
+  workspaceId?: string;
+  projectId?: string;
   actor: string;
   action: string;
   target: string;
@@ -283,6 +286,8 @@ export interface AutomationRule {
 
 export interface NotificationItem {
   id: string;
+  workspaceId?: string;
+  projectId?: string;
   title: string;
   detail: string;
   timestamp: string;
