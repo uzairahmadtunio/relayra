@@ -275,7 +275,7 @@ export default function App() {
                 projects={scopedProjects}
                 posts={scopedPosts}
                 inbox={scopedInbox}
-                activities={state.activities}
+                activities={effectiveProjectId === 'all' ? state.activities : state.activities.filter((ev) => scopedProjects.some((pr) => ev.target === pr.name || ev.target.startsWith(`${pr.name} `) || ev.target.startsWith(`${pr.name} ·`)))}
                 onNavigate={setView}
                 onOpenNewProject={() => setWizardOpen(true)}
               />
@@ -283,7 +283,8 @@ export default function App() {
 
             {view === 'content' && (
               <ContentProjectsView
-                projects={wsProjects}
+                projects={scopedProjects}
+                allProjects={wsProjects}
                 onToggleActive={toggleProjectActive}
                 onSkipNext={skipNextVideo}
                 onUpdateProject={updateProject}
