@@ -301,7 +301,7 @@ export function AppShell({
   };
 
   const renderSidebarContent = () => (
-    <div className="flex flex-col h-full max-h-dvh overflow-y-auto overscroll-contain bg-[#0A1128] text-white">
+    <div className="flex flex-col h-full max-h-dvh overflow-hidden overscroll-contain bg-[#0A1128] text-white">
       {/* Brand: Logo click -> Landing Page */}
       <div className="h-16 px-5 flex items-center justify-between border-b border-white/[0.07] shrink-0">
         <button
@@ -402,7 +402,7 @@ export function AppShell({
       </div>
 
       {/* Nav Links */}
-      <nav aria-label="Primary sidebar navigation" className="flex-1 overflow-y-auto px-3 py-3 space-y-5">
+      <nav aria-label="Primary sidebar navigation" className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-4">
         <div className="space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -477,7 +477,7 @@ export function AppShell({
 
       {/* Plan Card using real usage count */}
       <div className="p-3 shrink-0 space-y-3 max-lg:hidden">
-        <div className="rounded-xl bg-[#121D3D] border border-[#1E2E58] p-4">
+        <div className="rounded-xl bg-[#121D3D] border border-[#1E2E58] p-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-white">{billing.plan} Tier</span>
             <Sparkles className="w-4 h-4 text-[#16C784]" />
@@ -502,7 +502,7 @@ export function AppShell({
               onOpenSettingsTab('billing');
               setMobileMenuOpen(false);
             }}
-            className="mt-3.5 w-full py-2 px-3 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[38px]"
+            className="mt-2.5 w-full py-2 px-3 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[38px]"
           >
             View Plans & Usage
           </button>

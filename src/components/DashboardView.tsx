@@ -101,7 +101,7 @@ export function DashboardView({
     {
       label: 'Published Posts',
       value: publishedCount.toLocaleString(),
-      meta: failedCount > 0 ? `${failedCount} failed` : 'from your queue',
+      meta: failedCount > 0 ? `${failedCount} failed` : 'in Relayra',
       highlight: failedCount === 0,
       note: 'completed platform releases',
       icon: CheckCircle2,
@@ -175,7 +175,7 @@ export function DashboardView({
         {stats.map((stat) => {
           const Icon = stat.icon;
           return (
-            <div key={stat.label} className="card-surface card-surface-hover p-4 sm:p-5 min-w-0">
+            <div key={stat.label} className="card-surface card-surface-hover p-4 sm:p-5 min-w-0 overflow-visible">
               <div className="flex items-center justify-between gap-2">
                 <span className="w-9 h-9 rounded-xl bg-[#E8F9F2] text-[#0F9D68] flex items-center justify-center shrink-0">
                   <Icon className="w-4.5 h-4.5" />
@@ -191,7 +191,7 @@ export function DashboardView({
               <p className="mt-3 font-display text-2xl sm:text-3xl font-bold text-[#101828] tabular-nums tracking-tight break-words">
                 {stat.value}
               </p>
-              <p className="mt-1 text-xs font-medium text-[#101828]">{stat.label}</p>
+              <p className="mt-1 text-xs font-medium text-[#101828] leading-snug break-words">{stat.label}</p>
               <p className="mt-0.5 text-[11px] sm:text-xs text-[#64748B] break-words">{stat.note}</p>
             </div>
           );

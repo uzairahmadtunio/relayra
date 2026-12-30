@@ -89,7 +89,7 @@ export function IntegrationsView({
       : meta?.instagram?.[0]?.username
         ? `@${meta.instagram[0].username}`
         : meta?.instagram?.[0]?.pageName || '';
-  const googleConnected = Boolean(google?.connected);
+  const googleConnected = conns.google.length > 0;
   const realHandle = (id: string) =>
     id === 'youtube'
       ? google?.channels?.[0]?.title || google?.email || ''
@@ -342,6 +342,13 @@ export function IntegrationsView({
           )}
         </div>
       </div>
+
+      {!conns.loading && allAccounts.length === 0 && projects.length > 0 && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="font-semibold">Your {projects.length} project{projects.length === 1 ? '' : 's'} are saved, but no account is connected in this browser session.</p>
+          <p className="mt-1 text-xs leading-relaxed">Connections are authorized per browser session, so a different browser, phone, or cleared cookies will show 0 here even though your projects and saved folder names remain. Reconnect Google, Meta, or TikTok below to publish from this device.</p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-5 items-start">
         {/* Account tabs + rows */}
@@ -597,7 +604,7 @@ export function IntegrationsView({
           const tiktokConnected = isTikTok && Boolean(tiktok?.connected) && !tiktok?.tokenExpired;
           const tiktokPending = isTikTok && tiktok !== null && !tiktokConnected;
           const isTikTokPending = tiktokPending;
-          const youtubeReady = item.id === 'youtube' && Boolean(google?.channels?.length);
+          const youtubeReady = item.id === 'youtube' && conns.google.some((c) => (c.channels?.length ?? 0) > 0);
           const driveReady = item.id === 'google-drive' && googleConnected;
           const realGoogle = youtubeReady || driveReady;
           const googleNoChannel = item.id === 'youtube' && googleConnected && !youtubeReady;
@@ -606,12 +613,15 @@ export function IntegrationsView({
           const metaNoDestination = isMetaItem(item.id) && metaConnected && !realMeta;
           const metaPending = isMetaItem(item.id) && meta !== null && !realMeta;
           const linkedProjectCount = projects.filter((pr) =>
-            item.id === 'google-drive' ? Boolean(pr.driveFolder) : pr.platforms.includes(item.id as Platform)
+            item.id === 'google-drive'
+              ? Boolean(pr.channelBindings?.drive)
+              : pr.platforms.includes(item.id as Platform) ||
+                Boolean(pr.channelBindings?.[item.id as Platform])
           ).length;
           // While the real status request is in flight, never flash the seed/demo
           // "Connected" placeholder — show a neutral loading skeleton instead.
           const statusLoading =
-            (isGoogleItem(item.id) && google === null) ||
+            (isGoogleItem(item.id) && (google === null || conns.loading)) ||
             (isMetaItem(item.id) && meta === null) ||
             (isTikTok && tiktok === null);
           const shownStatus = statusLoading

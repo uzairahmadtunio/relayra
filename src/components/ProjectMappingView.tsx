@@ -35,7 +35,7 @@ function initialDraft(project: Project): Draft {
     bindings,
     platforms: [...project.platforms],
     // Drive toggle = a Drive binding (or a monitored folder) is present.
-    driveEnabled: Boolean(bindings.drive || project.driveFolder),
+    driveEnabled: Boolean(bindings.drive),
   };
 }
 
@@ -117,14 +117,15 @@ export function ProjectMappingView({
     return draft.driveEnabled ? draft.bindings : { ...draft.bindings, drive: undefined };
   }, [draft]);
 
+  const driveConnectionPresent = Boolean(
+    draft?.bindings.drive &&
+      conns.google.some((c) => c.id === draft.bindings.drive!.connectionId)
+  );
   const driveFolderOut = !draft
     ? ''
-    : draft.driveEnabled
-      ? draft.bindings.drive?.folderName ||
-        draft.bindings.drive?.folderId ||
-        selected?.driveFolder ||
-        ''
-      : '';
+    : draft.driveEnabled && draft.bindings.drive
+      ? draft.bindings.drive.folderName || draft.bindings.drive.folderId || selected?.driveFolder || ''
+      : selected?.driveFolder || '';
 
   const conflicts = useMemo(
     () => (selected ? findDestinationConflicts(projects, savedBindings, selected.id) : []),
@@ -390,8 +391,10 @@ export function ProjectMappingView({
 
   const handleSave = () => {
     if (!dirty) return;
-    if (draft.driveEnabled && !draft.bindings.drive && !selected.driveFolder) {
-      const msg = 'Select a Google Drive account for this project, or turn Google Drive off.';
+    if (draft.driveEnabled && (!draft.bindings.drive || !driveConnectionPresent)) {
+      const msg = conns.google.length
+        ? 'Select a connected Google Drive account for this project, or turn Google Drive off. A saved folder name alone is not a connection.'
+        : 'No Google account is connected in this browser session. Connect Google first — a saved folder name alone is not a Drive connection.';
       setSaveError(msg);
       onPushToast('Mapping not saved', msg, 'warning');
       return;
@@ -508,11 +511,14 @@ export function ProjectMappingView({
           <div className="divide-y divide-[#E6EBF1]">
             {rows.map((row) => {
               const value = currentValue(row.key);
+              const staleAssignment = Boolean(value) && !row.options.some((o) => o.value === value);
               const enabled =
-                row.key === 'drive' ? draft.driveEnabled : draft.platforms.includes(row.key);
+                row.key === 'drive'
+                  ? draft.driveEnabled && driveConnectionPresent
+                  : draft.platforms.includes(row.key) && !staleAssignment;
               // Keep a saved assignment visible even if its account is no
               // longer in the connected list, so it is never silently lost.
-              const hasCurrent = Boolean(value) && !row.options.some((o) => o.value === value);
+              const hasCurrent = staleAssignment;
               const options = hasCurrent
                 ? [
                     {
@@ -593,10 +599,20 @@ export function ProjectMappingView({
                         )}
                       </p>
                     )}
+                    {staleAssignment && (
+                      <p className="mt-1.5 text-[11px] font-medium text-amber-800">
+                        Saved assignment is not connected in this browser session — reconnect that account or choose another destination.
+                      </p>
+                    )}
                     {!noDestinations && enabled && !value && row.key !== 'drive' && (
                       <p className="mt-1.5 text-[11px] text-[#64748B]">
                         Enabled with no exact destination — the default connected account will be
                         used until you assign one.
+                      </p>
+                    )}
+                    {row.key === 'drive' && !conns.loading && conns.google.length === 0 && (
+                      <p className="mt-1.5 text-[11px] font-medium text-amber-800">
+                        Not connected{selected.driveFolder ? ` — saved folder “${selected.driveFolder}” is only a project setting, not a Google Drive connection.` : '.'}
                       </p>
                     )}
                     {row.key === 'drive' && enabled && draft.bindings.drive && (
@@ -638,6 +654,7 @@ export function ProjectMappingView({
                   <span className="ml-auto sm:ml-0 shrink-0">
                     <SwitchToggle
                       checked={enabled}
+                      disabled={conns.loading || staleAssignment || (row.key === 'drive' && conns.google.length === 0)}
                       onChange={() => toggleRow(row.key)}
                       label={`${enabled ? 'Disable' : 'Enable'} ${row.name} for ${selected.name}`}
                     />
@@ -659,7 +676,7 @@ export function ProjectMappingView({
 
           <p className="mt-4 pt-4 border-t border-[#E6EBF1] text-[11px] text-[#64748B] leading-relaxed">
             Turning a platform off keeps its assigned destination for later; turning Google Drive
-            off clears its Drive binding and folder on save. Changes apply only when you press Save
+            off clears its Drive binding on save; the saved folder name stays as a project setting and does not mean Drive is connected. Changes apply only when you press Save
             Changes.
           </p>
         </section>

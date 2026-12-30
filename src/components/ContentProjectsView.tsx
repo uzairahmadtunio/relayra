@@ -14,9 +14,9 @@ import {
   X,
 } from 'lucide-react';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
-import { MediaThumbnail, Modal, SwitchToggle } from './UiPrimitives';
+import { Modal, SwitchToggle } from './UiPrimitives';
 import { formatAssetCode, isValidSetRange, isValidTime } from '../store/seedData';
-import type { ChannelBindings, Platform, Project } from '../types';
+import type { ChannelBindings, Platform, Project, QueuedPost } from '../types';
 import { connectUrl, connectionDisplayName, useConnections } from './connections';
 import { findDestinationConflicts, findDriveFolderConflict, projectDestinationSummary } from './projectGuards';
 
@@ -374,6 +374,7 @@ export function CreateProjectWizardModal({
 
 export function ContentProjectsView({
   projects,
+  posts = [],
   allProjects,
   onToggleActive,
   onSkipNext,
@@ -382,6 +383,7 @@ export function ContentProjectsView({
   onOpenWizard,
 }: {
   projects: Project[];
+  posts?: QueuedPost[];
   allProjects?: Project[];
   onToggleActive: (id: string) => void;
   onSkipNext: (id: string) => void;
@@ -590,11 +592,13 @@ export function ContentProjectsView({
                   {/* Top Row */}
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-start gap-4 min-w-0">
-                      <MediaThumbnail
-                        src={project.thumbnail}
-                        alt={project.name}
-                        className="w-[72px] h-[72px] rounded-2xl object-cover shrink-0"
-                      />
+                      <span
+                        aria-hidden="true"
+                        className="w-[72px] h-[72px] rounded-2xl shrink-0 flex items-center justify-center text-lg font-bold text-white"
+                        style={{ backgroundColor: project.accentColor || '#101828' }}
+                      >
+                        {project.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?'}
+                      </span>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="font-display text-lg font-bold text-[#101828] break-words">
@@ -646,9 +650,22 @@ export function ContentProjectsView({
                   </div>
 
                   {/* Real project stats */}
+                  {(() => {
+                    const projectPosts = posts.filter((post) => post.projectId === project.id);
+                    const relayraPublished = projectPosts.filter((post) => post.status === 'published').length;
+                    const relayraQueued = projectPosts.filter((post) => post.status === 'scheduled' || post.status === 'publishing').length;
+                    return (
+                      <p className="text-[11px] text-[#64748B]">
+                        {projectPosts.length === 0
+                          ? 'No posts in Relayra yet for this project.'
+                          : `${relayraPublished} published · ${relayraQueued} queued in Relayra.`}{' '}
+                        Set progress below is from the project record, not platform analytics.
+                      </p>
+                    );
+                  })()}
                   <div className="grid grid-cols-3 gap-3">
                     {[
-                      { label: 'Published sets', value: project.publishedSets },
+                      { label: 'Sets completed (record)', value: project.publishedSets },
                       { label: 'Stock remaining', value: remaining },
                       { label: 'Days of stock', value: daysLeft },
                     ].map((st) => (
