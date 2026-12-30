@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { DrivePicker } from './DrivePicker';
+import { connectionDisplayName, useConnections } from './connections';
 import { MediaThumbnail, Modal, SwitchToggle } from './UiPrimitives';
 import { INBOX_STATUS_META, formatDateKey } from '../store/seedData';
 import type {
@@ -77,6 +78,7 @@ export function AutomationView({
     pageId?: string;
   }) => void;
 }) {
+  const conns = useConnections();
   const [sectionTab, setSectionTab] = useState<'inbox' | 'rules'>('inbox');
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [scanning, setScanning] = useState(false);
@@ -216,21 +218,21 @@ export function AutomationView({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0A1128]">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#101828]">
             Google Drive Automation
           </h1>
           <p className="text-sm text-[#64748B] mt-1">
-            Fix missing assets to mark packages Ready, then approve directly into your
-            multi-platform queue.
+            Map folders and automate content detection — fix missing assets, then approve
+            packages into your multi-platform queue.
           </p>
         </div>
         <button
           type="button"
           onClick={handleScan}
           disabled={scanning}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0A1128] hover:bg-[#121D3D] text-white text-xs font-semibold transition-colors min-h-[42px] self-start sm:self-auto disabled:opacity-70"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#16C784] hover:bg-[#12B074] text-[#101828] text-xs font-bold transition-colors min-h-[42px] self-start sm:self-auto disabled:opacity-70 shadow-sm"
         >
-          <RefreshCw className={`w-4 h-4 text-[#16C784] ${scanning ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-4 h-4 ${scanning ? 'animate-spin' : ''}`} />
           {scanning ? 'Scanning Drive...' : 'Scan Folders Now'}
         </button>
       </div>
@@ -242,8 +244,8 @@ export function AutomationView({
           onClick={() => setSectionTab('inbox')}
           className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors min-h-[38px] ${
             sectionTab === 'inbox'
-              ? 'bg-white text-[#0A1128] shadow-xs'
-              : 'text-[#64748B] hover:text-[#0A1128]'
+              ? 'bg-white text-[#101828] shadow-xs'
+              : 'text-[#64748B] hover:text-[#101828]'
           }`}
         >
           Inbox & Folders ({inbox.length})
@@ -253,8 +255,8 @@ export function AutomationView({
           onClick={() => setSectionTab('rules')}
           className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold transition-colors min-h-[38px] ${
             sectionTab === 'rules'
-              ? 'bg-white text-[#0A1128] shadow-xs'
-              : 'text-[#64748B] hover:text-[#0A1128]'
+              ? 'bg-white text-[#101828] shadow-xs'
+              : 'text-[#64748B] hover:text-[#101828]'
           }`}
         >
           <Zap className="w-3.5 h-3.5 text-[#0F9D68]" />
@@ -265,7 +267,7 @@ export function AutomationView({
       {sectionTab === 'rules' ? (
         <div className="card-surface overflow-hidden">
           <div className="px-6 py-4 border-b border-[#E6EBF1]">
-            <h2 className="font-display text-lg font-bold text-[#0A1128]">Automation Rules</h2>
+            <h2 className="font-display text-lg font-bold text-[#101828]">Automation Rules</h2>
             <p className="text-xs text-[#64748B] mt-0.5">
               Turn workflow rules on or off. Changes persist automatically across reloads.
             </p>
@@ -278,7 +280,7 @@ export function AutomationView({
               >
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-bold text-[#0A1128]">{rule.title}</h3>
+                    <h3 className="text-sm font-bold text-[#101828]">{rule.title}</h3>
                     <span
                       className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${
                         rule.enabled
@@ -290,9 +292,9 @@ export function AutomationView({
                     </span>
                   </div>
                   <p className="text-xs text-[#475569]">
-                    <span className="font-semibold text-[#0A1128]">When:</span> {rule.trigger}{' '}
+                    <span className="font-semibold text-[#101828]">When:</span> {rule.trigger}{' '}
                     <span className="mx-1.5 text-slate-300">→</span>
-                    <span className="font-semibold text-[#0A1128]">Then:</span> {rule.action}
+                    <span className="font-semibold text-[#101828]">Then:</span> {rule.action}
                   </p>
                   <p className="text-xs text-[#64748B]">{rule.description}</p>
                 </div>
@@ -316,20 +318,41 @@ export function AutomationView({
                 <div className="w-11 h-11 rounded-xl bg-[#F5F7FA] border border-[#E6EBF1] flex items-center justify-center shrink-0">
                   <PlatformIcon platform="google-drive" className="w-6 h-6" />
                 </div>
-                <div>
-                  <h2 className="font-display text-base font-bold text-[#0A1128]">Google Drive</h2>
-                  <p className="text-xs text-[#64748B] font-mono">{automation.connectedEmail}</p>
+                <div className="min-w-0">
+                  <h2 className="font-display text-base font-bold text-[#101828]">Google Drive</h2>
+                  <p className="text-xs text-[#64748B] break-words">
+                    {conns.google.length
+                      ? `${conns.google.length} account${conns.google.length === 1 ? '' : 's'} connected`
+                      : automation.connectedEmail}
+                  </p>
                 </div>
               </div>
-              <span className="text-xs font-semibold text-[#0F9D68] bg-[#E8F9F2] px-2.5 py-1 rounded-md border border-[#16C784]/30">
-                Connected
+              <span className="text-[11px] font-semibold text-[#0F9D68] bg-[#E8F9F2] px-2.5 py-1 rounded-full border border-[#16C784]/30 whitespace-nowrap">
+                {conns.loading ? 'Checking…' : conns.google.length ? 'Connected' : 'Not connected'}
               </span>
             </div>
+            {conns.google.length > 0 && (
+              <ul className="mt-4 space-y-2">
+                {conns.google.map((c) => (
+                  <li key={c.id} className="flex items-center justify-between gap-3 rounded-xl bg-[#F5F7FA] border border-[#E6EBF1] px-3.5 py-2.5">
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold text-[#101828] break-words">{connectionDisplayName(c)}</span>
+                      <span className="block text-[11px] text-[#64748B] tabular-nums">
+                        {(c.channels || []).length} YouTube channel{(c.channels || []).length === 1 ? '' : 's'} · Drive source
+                      </span>
+                    </span>
+                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap ${c.tokenExpired ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-[#E8F9F2] text-[#0F9D68] border-[#16C784]/30'}`}>
+                      {c.tokenExpired ? 'Reconnect' : 'Connected'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
 
             <div className="mt-6 pt-5 border-t border-[#E6EBF1] space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="text-sm font-semibold text-[#0A1128]">Auto-detect new sets</p>
+                  <p className="text-sm font-semibold text-[#101828]">Auto-detect new sets</p>
                   <p className="text-xs text-[#64748B]">
                     Poll folders every {automation.pollingIntervalMinutes} minutes for new uploads.
                   </p>
@@ -343,7 +366,7 @@ export function AutomationView({
 
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="text-sm font-semibold text-[#0A1128]">Require approval</p>
+                  <p className="text-sm font-semibold text-[#101828]">Require approval</p>
                   <p className="text-xs text-[#64748B]">
                     Hold complete packages in Smart Inbox before scheduling.
                   </p>
@@ -361,83 +384,67 @@ export function AutomationView({
 
           <div className="pt-4 border-t border-[#E6EBF1] flex items-center justify-between text-xs text-[#64748B]">
             <span>Naming convention</span>
-            <span className="font-mono font-semibold text-[#0A1128]">001.mp4 · 001.jpg · 001.txt</span>
+            <span className="font-mono font-semibold text-[#101828]">001.mp4 · 001.jpg · 001.txt</span>
           </div>
         </div>
 
         <div className="lg:col-span-7 card-surface overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#E6EBF1] flex items-center justify-between">
-            <div>
-              <h2 className="font-display text-base font-bold text-[#0A1128]">Monitored Folders</h2>
-              <p className="text-xs text-[#64748B] mt-0.5">
-                Subfolder counts across Videos/, Covers/, and Captions/
+          <div className="px-5 sm:px-6 py-4 border-b border-[#E6EBF1] flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-display text-base font-bold text-[#101828]">Folder Mappings</h2>
+              <p className="text-xs text-[#64748B] mt-0.5 break-words">
+                Each project's Drive subfolders, with live file counts where scanned.
               </p>
             </div>
-            <span className="text-xs font-medium text-[#64748B] tabular-nums">
-              {folders.length} folders
+            <span className="text-xs font-medium text-[#64748B] tabular-nums whitespace-nowrap">
+              {projects.length} project{projects.length === 1 ? '' : 's'}
             </span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-[#F8FAFC] border-b border-[#E6EBF1] text-xs font-semibold text-[#64748B] text-left">
-                  <th className="px-6 py-3">Folder</th>
-                  <th className="px-4 py-3 text-right">Videos</th>
-                  <th className="px-4 py-3 text-right">Covers</th>
-                  <th className="px-4 py-3 text-right">Captions</th>
-                  <th className="px-6 py-3 text-right">Synced</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E6EBF1]">
-                {folders.map((fld) => {
-                  const mismatch =
-                    fld.subfolders.videos !== fld.subfolders.covers ||
-                    fld.subfolders.videos !== fld.subfolders.captions;
-                  return (
-                    <tr key={fld.id} className="hover:bg-[#F8FAFC]">
-                      <td className="px-6 py-3.5">
-                        <div className="flex items-center gap-2.5">
+          {projects.length === 0 ? (
+            <p className="px-5 sm:px-6 py-6 text-xs text-[#64748B]">
+              No projects yet — create one to map its Videos, Covers and Captions folders.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#E6EBF1]">
+              {projects.map((project) => {
+                const sub = project.driveSubfolders || { videos: 'Videos', covers: 'Covers', captions: 'Captions' };
+                const monitor = folders.find((f) => f.projectId === project.id);
+                const rows = [
+                  { label: 'Videos', folder: sub.videos, count: monitor?.subfolders.videos },
+                  { label: 'Covers', folder: sub.covers, count: monitor?.subfolders.covers },
+                  { label: 'Captions', folder: sub.captions, count: monitor?.subfolders.captions },
+                ];
+                return (
+                  <div key={project.id} className="px-5 sm:px-6 py-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-[#101828] break-words">{project.name}</p>
+                      <span className="text-[11px] text-[#64748B] font-mono break-words">
+                        {monitor ? `${monitor.path} · synced ${monitor.lastSyncedAt}` : project.driveFolder}
+                      </span>
+                    </div>
+                    <ul className="mt-3 space-y-2">
+                      {rows.map((row) => (
+                        <li key={row.label} className="flex items-center gap-3 rounded-xl border border-[#E6EBF1] bg-[#F8FAFC] px-3.5 py-2.5">
                           <Folder className="w-4 h-4 text-[#16C784] shrink-0" />
-                          <div className="min-w-0">
-                            <p className="font-semibold text-[#0A1128] truncate">
-                              {fld.projectName}
-                            </p>
-                            <p className="text-xs font-mono text-[#64748B] truncate">{fld.path}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 text-right font-mono text-xs tabular-nums text-[#0A1128]">
-                        {fld.subfolders.videos}
-                      </td>
-                      <td
-                        className={`px-4 py-3.5 text-right font-mono text-xs tabular-nums ${
-                          fld.subfolders.covers !== fld.subfolders.videos
-                            ? 'text-amber-700 font-semibold'
-                            : 'text-[#0A1128]'
-                        }`}
-                      >
-                        {fld.subfolders.covers}
-                      </td>
-                      <td
-                        className={`px-4 py-3.5 text-right font-mono text-xs tabular-nums ${
-                          fld.subfolders.captions !== fld.subfolders.videos
-                            ? 'text-amber-700 font-semibold'
-                            : 'text-[#0A1128]'
-                        }`}
-                      >
-                        {fld.subfolders.captions}
-                      </td>
-                      <td className="px-6 py-3.5 text-right text-xs whitespace-nowrap">
-                        <span className={mismatch ? 'text-amber-700 font-medium' : 'text-[#64748B]'}>
-                          {mismatch ? 'Asset gap' : fld.lastSyncedAt}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                          <span className="flex-1 min-w-0 text-xs text-[#101828] break-words">
+                            <span className="font-semibold">{row.label}</span>
+                            <span className="text-[#64748B]"> → </span>
+                            <span className="font-mono">{row.folder}</span>
+                            {typeof row.count === 'number' && (
+                              <span className="text-[#64748B] tabular-nums"> · {row.count} files</span>
+                            )}
+                          </span>
+                          <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border whitespace-nowrap ${project.active ? 'bg-[#E8F9F2] text-[#0F9D68] border-[#16C784]/30' : 'bg-slate-100 text-[#64748B] border-slate-200'}`}>
+                            {project.active ? 'Active' : 'Paused'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
@@ -448,7 +455,7 @@ export function AutomationView({
         <div className="lg:col-span-8 card-surface overflow-hidden">
           <div className="px-6 py-4 border-b border-[#E6EBF1] space-y-3">
             <div>
-              <h2 className="font-display text-lg font-bold text-[#0A1128]">
+              <h2 className="font-display text-lg font-bold text-[#101828]">
                 Smart Content Inbox
               </h2>
               <p className="text-xs text-[#64748B] mt-0.5">
@@ -472,8 +479,8 @@ export function AutomationView({
                     filter === t.id
                       ? t.id === 'attention'
                         ? 'bg-white text-amber-800 shadow-xs'
-                        : 'bg-white text-[#0A1128] shadow-xs'
-                      : 'text-[#64748B] hover:text-[#0A1128]'
+                        : 'bg-white text-[#101828] shadow-xs'
+                      : 'text-[#64748B] hover:text-[#101828]'
                   }`}
                 >
                   {t.label} ({counts[t.id]})
@@ -484,7 +491,7 @@ export function AutomationView({
 
           {activeList.length === 0 ? (
             <div className="p-10 text-center space-y-3">
-              <p className="font-display text-base font-bold text-[#0A1128]">
+              <p className="font-display text-base font-bold text-[#101828]">
                 No packages in this inbox view
               </p>
               <p className="text-xs text-[#64748B]">
@@ -493,7 +500,7 @@ export function AutomationView({
               <button
                 type="button"
                 onClick={handleScan}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0A1128] text-white text-xs font-semibold min-h-[40px]"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#101828] text-white text-xs font-semibold min-h-[40px]"
               >
                 <RefreshCw className="w-3.5 h-3.5 text-[#16C784]" />
                 Scan Drive Folders
@@ -529,7 +536,7 @@ export function AutomationView({
                         />
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
-                            <span className="font-mono font-bold text-[#0A1128]">
+                            <span className="font-mono font-bold text-[#101828]">
                               #{pkg.assetCode}
                             </span>
                             <span aria-hidden="true">·</span>
@@ -537,7 +544,7 @@ export function AutomationView({
                             <span aria-hidden="true">·</span>
                             <span>{pkg.detectedAt}</span>
                           </div>
-                          <p className="text-sm font-semibold text-[#0A1128]">{pkg.title}</p>
+                          <p className="text-sm font-semibold text-[#101828] break-words">{pkg.title}</p>
                           {pkg.captionPreview && (
                             <p className="text-xs text-[#64748B] line-clamp-1">
                               {pkg.captionPreview}
@@ -598,7 +605,7 @@ export function AutomationView({
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         {pkg.status === 'scheduled' && pkg.scheduledDate && (
-                          <span className="text-xs font-mono text-[#0A1128] tabular-nums">
+                          <span className="text-xs font-mono text-[#101828] tabular-nums">
                             {pkg.scheduledDate} · {pkg.scheduledTime} (
                             {(pkg.scheduledPlatforms ?? []).length} ch)
                           </span>
@@ -610,7 +617,7 @@ export function AutomationView({
                             onClick={() =>
                               onSetPackageStatus(pkg.id, missingAssets ? 'needs_review' : 'ready')
                             }
-                            className="px-3 py-1.5 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#0A1128] min-h-[36px]"
+                            className="px-3 py-1.5 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#101828] min-h-[36px]"
                           >
                             Restore
                           </button>
@@ -632,7 +639,7 @@ export function AutomationView({
                             <button
                               type="button"
                               onClick={() => openApproveModal(pkg)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors whitespace-nowrap min-h-[36px]"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#101828] text-xs font-semibold transition-colors whitespace-nowrap min-h-[36px]"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               Approve & Schedule
@@ -655,7 +662,7 @@ export function AutomationView({
                             <button
                               type="button"
                               onClick={() => openFixModal(pkg)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0A1128] hover:bg-[#121D3D] text-white text-xs font-semibold transition-colors whitespace-nowrap min-h-[36px]"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#101828] hover:bg-[#1B2A44] text-white text-xs font-semibold transition-colors whitespace-nowrap min-h-[36px]"
                             >
                               <Wrench className="w-3.5 h-3.5 text-[#16C784]" />
                               Fix Missing
@@ -679,18 +686,18 @@ export function AutomationView({
 
         <div className="lg:col-span-4 card-surface overflow-hidden">
           <div className="px-6 py-4 border-b border-[#E6EBF1]">
-            <h2 className="font-display text-base font-bold text-[#0A1128]">Recent Detections</h2>
+            <h2 className="font-display text-base font-bold text-[#101828]">Recent Detections</h2>
             <p className="text-xs text-[#64748B] mt-0.5">Live folder watcher log</p>
           </div>
           <div className="divide-y divide-[#E6EBF1]">
             {detections.map((det) => (
               <div key={det.id} className="px-6 py-3.5 space-y-1">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-mono font-semibold text-[#0A1128]">{det.fileName}</span>
+                  <span className="font-mono font-semibold text-[#101828]">{det.fileName}</span>
                   <span className="text-[#64748B] tabular-nums shrink-0">{det.timestamp}</span>
                 </div>
                 <p className="text-xs text-[#475569] leading-relaxed">
-                  <span className="font-medium text-[#0A1128]">{det.projectName}</span> ·{' '}
+                  <span className="font-medium text-[#101828]">{det.projectName}</span> ·{' '}
                   {det.action}
                 </p>
               </div>
@@ -712,7 +719,7 @@ export function AutomationView({
           <form onSubmit={submitFix} className="space-y-4">
             {!fixingPkg.hasVideo && (
               <div>
-                <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+                <label className="block text-xs font-semibold text-[#101828] mb-1.5">
                   Missing Video file path (.mp4)
                 </label>
                 <input
@@ -725,7 +732,7 @@ export function AutomationView({
             )}
             {!fixingPkg.hasCover && (
               <div>
-                <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+                <label className="block text-xs font-semibold text-[#101828] mb-1.5">
                   Missing Cover file path (.jpg)
                 </label>
                 <input
@@ -738,7 +745,7 @@ export function AutomationView({
             )}
             {!fixingPkg.hasCaption && (
               <div>
-                <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+                <label className="block text-xs font-semibold text-[#101828] mb-1.5">
                   Missing Caption text
                 </label>
                 <textarea
@@ -764,7 +771,7 @@ export function AutomationView({
               </button>
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold min-h-[44px]"
+                className="px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#101828] text-sm font-semibold min-h-[44px]"
               >
                 Fix & Mark Ready
               </button>
@@ -785,17 +792,17 @@ export function AutomationView({
             <div className="flex items-center gap-3 p-3 rounded-lg bg-[#F5F7FA] border border-[#E6EBF1]">
               <MediaThumbnail src={approvingPkg.thumbnail} alt={approvingPkg.title} />
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#0A1128] truncate">
+                <p className="text-sm font-semibold text-[#101828] break-words">
                   {approvingPkg.title}
                 </p>
-                <p className="text-xs text-[#64748B] truncate">{approvingPkg.captionPreview}</p>
+                <p className="text-xs text-[#64748B] break-words">{approvingPkg.captionPreview}</p>
               </div>
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+              <label className="block text-xs font-semibold text-[#101828] mb-1.5">
                 Schedule date
               </label>
               <input
@@ -806,7 +813,7 @@ export function AutomationView({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+              <label className="block text-xs font-semibold text-[#101828] mb-1.5">
                 Schedule time
               </label>
               <input
@@ -819,7 +826,7 @@ export function AutomationView({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#0A1128] mb-2">
+            <label className="block text-xs font-semibold text-[#101828] mb-2">
               Destination platforms
             </label>
             <div className="grid grid-cols-2 gap-2.5">
@@ -836,7 +843,7 @@ export function AutomationView({
                     }
                     className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border text-xs font-semibold transition-colors min-h-[44px] ${
                       selected
-                        ? 'border-[#16C784] bg-[#E8F9F2] text-[#0A1128]'
+                        ? 'border-[#16C784] bg-[#E8F9F2] text-[#101828]'
                         : 'border-[#E6EBF1] bg-white text-[#64748B]'
                     }`}
                   >
@@ -870,7 +877,7 @@ export function AutomationView({
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold min-h-[44px]"
+              className="px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#101828] text-sm font-semibold min-h-[44px]"
             >
               Queue {schedPlatforms.length} Platform{schedPlatforms.length === 1 ? '' : 's'}
             </button>
@@ -887,7 +894,7 @@ export function AutomationView({
       >
         <form onSubmit={confirmReject} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
+            <label className="block text-xs font-semibold text-[#101828] mb-1.5">
               Rejection reason
             </label>
             <textarea

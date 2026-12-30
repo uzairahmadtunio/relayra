@@ -222,385 +222,270 @@ export function ComposerView({
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0A1128]">
-            Composer
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#101828]">
+            Content Composer
           </h1>
           <p className="text-sm text-[#64748B] mt-1">
-            Schedule directly into your queue and calendar, or save unfinished ideas to Drafts.
+            Create and schedule amazing content — queue and calendar update together.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={onGoToCalendar}
-            className="px-3.5 py-2 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#0A1128] min-h-[40px]"
-          >
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button type="button" onClick={onGoToCalendar}
+            className="px-3.5 py-2 rounded-xl border border-[#E6EBF1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#101828] min-h-[40px]">
             Calendar
           </button>
-          <button
-            type="button"
-            onClick={onGoToQueue}
-            className="px-3.5 py-2 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#0A1128] min-h-[40px]"
-          >
+          <button type="button" onClick={onGoToQueue}
+            className="px-3.5 py-2 rounded-xl border border-[#E6EBF1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#101828] min-h-[40px]">
             Publishing Queue
+          </button>
+          <button type="button" onClick={handleSaveDraft}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E6EBF1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#101828] min-h-[40px]">
+            <Save className="w-3.5 h-3.5" /> Save Draft
+          </button>
+          <button type="button" onClick={handleSchedule}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#16C784] hover:bg-[#12B074] text-[#101828] text-xs font-bold min-h-[40px] shadow-sm">
+            <Send className="w-3.5 h-3.5" /> Schedule Post
           </button>
         </div>
       </div>
 
+      {editingDraftId && (
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-[#E8F9F2] border border-[#16C784]/30 px-4 py-2.5 text-xs text-[#101828]">
+          <span className="font-semibold">Editing saved draft</span>
+          <button type="button" onClick={resetForm} className="font-semibold underline underline-offset-2">
+            Start fresh
+          </button>
+        </div>
+      )}
+
       <div className="grid lg:grid-cols-12 gap-6 items-start">
-        {/* Form */}
-        <div className="lg:col-span-7 card-surface p-6 space-y-6">
-          {editingDraftId && (
-            <div className="flex items-center justify-between gap-3 rounded-lg bg-[#E8F9F2] border border-[#16C784]/30 px-4 py-2.5 text-xs text-[#0A1128]">
-              <span className="font-semibold">Editing saved draft</span>
-              <button
-                type="button"
-                onClick={resetForm}
-                className="font-semibold underline underline-offset-2"
-              >
-                Start fresh
-              </button>
+        {/* Left: media + preview */}
+        <div className="lg:col-span-6 space-y-6 min-w-0">
+          <div className="card-surface p-5 sm:p-6 space-y-5">
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="min-w-0">
+                <label className="block text-xs font-semibold text-[#101828] mb-1.5">Project workspace</label>
+                <select value={projectId} onChange={(e) => handleProjectChange(e.target.value)}
+                  className="w-full rounded-xl border border-[#E6EBF1] bg-white px-3.5 py-2.5 text-sm text-[#101828] min-h-[44px]">
+                  {projects.map((proj) => (
+                    <option key={proj.id} value={proj.id}>
+                      {proj.name}{proj.active ? '' : ' (paused)'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="min-w-0">
+                <label className="block text-xs font-semibold text-[#101828] mb-1.5">Post title (optional)</label>
+                <input type="text" value={title} onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Launch teaser reel"
+                  className="w-full rounded-xl border border-[#E6EBF1] px-3.5 py-2.5 text-sm text-[#101828] min-h-[44px]" />
+              </div>
             </div>
-          )}
 
-          <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-                Project workspace
+              <label className="block text-xs font-semibold text-[#101828] mb-1.5">
+                Media asset (Video or Cover) <span className="text-red-500">*</span>
               </label>
-              <select
-                value={projectId}
-                onChange={(e) => handleProjectChange(e.target.value)}
-                className="w-full rounded-lg border border-[#E6EBF1] bg-white px-3.5 py-2.5 text-sm text-[#0A1128] min-h-[44px]"
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}{p.active ? '' : ' (paused)'}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-                Post title (optional)
-              </label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Launch teaser reel"
-                className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm text-[#0A1128] min-h-[44px]"
-              />
-            </div>
-          </div>
-
-          {/* Drag & Drop Media Zone */}
-          <div>
-            <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-              Media asset (Video or Cover) <span className="text-red-500">*</span>
-            </label>
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragging(false);
-                handleFile(e.dataTransfer.files?.[0]);
-              }}
-              onClick={() => fileRef.current?.click()}
-              className={`rounded-xl border-2 border-dashed p-7 text-center cursor-pointer transition-colors ${
-                dragging
-                  ? 'border-[#16C784] bg-[#E8F9F2]'
-                  : 'border-slate-300 bg-[#F8FAFC] hover:border-[#16C784]'
-              }`}
-            >
-              <input
-                ref={fileRef}
-                type="file"
-                accept="video/*,image/*"
-                className="hidden"
-                onChange={(e) => handleFile(e.target.files?.[0])}
-              />
-              {mediaFileName ? (
-                <div className="flex items-center justify-center gap-3">
-                  <FileVideo className="w-5 h-5 text-[#16C784]" />
-                  <span className="text-sm font-medium text-[#0A1128] truncate">
-                    {mediaFileName}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setMediaFileName(null);
-                      setMediaPreview(null);
-                    }}
-                    aria-label="Remove attached file"
-                    className="p-1 text-slate-400 hover:text-red-600"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <Upload className="w-6 h-6 text-[#64748B] mx-auto" />
-                  <p className="text-sm font-semibold text-[#0A1128]">
-                    Drag and drop MP4, MOV, or JPG here
-                  </p>
-                  <p className="text-xs text-[#64748B]">
-                    Or click to browse local media files
-                  </p>
-                </div>
-              )}
-            </div>
-            {mediaError && (
-              <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">
-                {mediaError}
-              </p>
-            )}
-          </div>
-
-          {/* Caption + Character Counter */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold text-[#0A1128]">
-                Caption <span className="text-red-500">*</span>
-              </label>
-              <span
-                className={`text-xs font-mono tabular-nums ${
-                  caption.length > MAX_CHARS * 0.9 ? 'text-amber-700' : 'text-[#64748B]'
+              <div
+                onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => { e.preventDefault(); setDragging(false); handleFile(e.dataTransfer.files?.[0]); }}
+                onClick={() => fileRef.current?.click()}
+                className={`rounded-2xl border-2 border-dashed p-7 text-center cursor-pointer transition-colors ${
+                  dragging ? 'border-[#16C784] bg-[#E8F9F2]' : 'border-slate-300 bg-[#F8FAFC] hover:border-[#16C784]'
                 }`}
               >
-                {caption.length} / {MAX_CHARS}
-              </span>
-            </div>
-            <textarea
-              rows={5}
-              maxLength={MAX_CHARS}
-              value={caption}
-              onChange={(e) => {
-                setCaption(e.target.value);
-                if (captionError) setCaptionError('');
-              }}
-              placeholder="Write your caption, hook, and hashtags..."
-              className={`w-full rounded-lg border px-3.5 py-3 text-sm text-[#0A1128] leading-relaxed ${
-                captionError ? 'border-red-400 bg-red-50/30' : 'border-[#E6EBF1]'
-              }`}
-            />
-            {captionError && (
-              <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">
-                {captionError}
-              </p>
-            )}
-          </div>
-
-          {/* Platform Checkboxes */}
-          <div>
-            <label className="block text-xs font-semibold text-[#0A1128] mb-2">
-              Publish to platforms <span className="text-red-500">*</span>
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {PLATFORMS.map((pl) => {
-                const checked = selectedPlatforms.includes(pl);
-                return (
-                  <button
-                    key={pl}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={checked}
-                    onClick={() => togglePlatform(pl)}
-                    className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border text-xs font-semibold transition-colors min-h-[44px] ${
-                      checked
-                        ? 'border-[#16C784] bg-[#E8F9F2] text-[#0A1128]'
-                        : platformError
-                        ? 'border-red-300 bg-white text-[#64748B]'
-                        : 'border-[#E6EBF1] bg-white text-[#64748B] hover:border-slate-300'
-                    }`}
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <PlatformIcon
-                        platform={pl}
-                        className={`w-3.5 h-3.5 ${PLATFORM_META[pl].iconColor}`}
-                      />
-                      {PLATFORM_META[pl].label}
-                    </span>
-                    {checked && <Check className="w-3.5 h-3.5 text-[#0F9D68]" />}
-                  </button>
-                );
-              })}
-            </div>
-            {platformError && (
-              <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">
-                {platformError}
-              </p>
-            )}
-          </div>
-
-          {/* Schedule Date / Time */}
-          <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-[#E6EBF1]">
-            <div>
-              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-                Schedule date
-              </label>
-              <input
-                type="date"
-                value={date}
-                min={formatDateKey(new Date())}
-                onChange={(e) => { setDate(e.target.value); setScheduleError(''); }}
-                className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[44px]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-                Schedule time (PKT)
-              </label>
-              <input
-                type="time"
-                value={time}
-                onChange={(e) => { setTime(e.target.value); setScheduleError(''); }}
-                className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[44px]"
-              />
+                <input ref={fileRef} type="file" accept="video/*,image/*" className="hidden"
+                  onChange={(e) => handleFile(e.target.files?.[0])} />
+                {mediaFileName ? (
+                  <div className="flex items-center justify-center gap-3 min-w-0">
+                    <FileVideo className="w-5 h-5 text-[#16C784] shrink-0" />
+                    <span className="text-sm font-medium text-[#101828] break-words">{mediaFileName}</span>
+                    <button type="button"
+                      onClick={(e) => { e.stopPropagation(); setMediaFileName(null); setMediaPreview(null); }}
+                      aria-label="Remove attached file" className="p-1 text-slate-400 hover:text-red-600 shrink-0">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Upload className="w-6 h-6 text-[#64748B] mx-auto" />
+                    <p className="text-sm font-semibold text-[#101828]">Drag and drop MP4, MOV, or JPG here</p>
+                    <p className="text-xs text-[#64748B]">Or click to browse local media files</p>
+                  </div>
+                )}
+              </div>
+              {mediaError && (
+                <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">{mediaError}</p>
+              )}
             </div>
           </div>
 
-          {scheduleError && (
-            <p className="text-xs font-medium text-red-600" role="alert">
-              {scheduleError}
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={handleSaveDraft}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-sm font-semibold text-[#0A1128] transition-colors min-h-[44px]"
-            >
-              <Save className="w-4 h-4" />
-              Save Draft
-            </button>
-            <button
-              type="button"
-              onClick={handleSchedule}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold transition-colors min-h-[44px]"
-            >
-              <Send className="w-4 h-4" />
-              Schedule Post
-            </button>
-          </div>
-        </div>
-
-        {/* Right Column: Live Preview + Drafts List */}
-        <div className="lg:col-span-5 space-y-6">
+          {/* Release preview */}
           <div className="card-surface overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#E6EBF1] flex items-center justify-between">
-              <h2 className="font-display text-sm font-bold text-[#0A1128]">Release Preview</h2>
+            <div className="px-5 sm:px-6 py-4 border-b border-[#E6EBF1] flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-sm font-bold text-[#101828]">Release Preview</h2>
               <span className="inline-flex items-center gap-1.5 text-xs text-[#64748B] font-mono tabular-nums">
-                <Calendar className="w-3.5 h-3.5" />
-                {date} · {time}
+                <Calendar className="w-3.5 h-3.5" /> {date} · {time}
               </span>
             </div>
-            <div className="p-6 space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-[#0A1128] text-[#16C784] text-xs font-bold flex items-center justify-center shrink-0">
+            <div className="p-5 sm:p-6 space-y-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-[#101828] text-[#16C784] text-xs font-bold flex items-center justify-center shrink-0">
                   {(activeProject?.name ?? 'RL').slice(0, 2).toUpperCase()}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#0A1128] truncate">
-                    {activeProject?.name}
-                  </p>
-                  <p className="text-xs text-[#64748B]">
+                  <p className="text-sm font-semibold text-[#101828] break-words">{activeProject?.name}</p>
+                  <p className="text-xs text-[#64748B] break-words">
                     {selectedPlatforms.length > 0
                       ? selectedPlatforms.map((pl) => PLATFORM_META[pl].label).join(' · ')
                       : 'No platforms selected'}
                   </p>
                 </div>
               </div>
-
-              <div className="aspect-video rounded-xl overflow-hidden bg-slate-900">
+              <div className="aspect-video rounded-2xl overflow-hidden bg-slate-900">
                 {previewThumb && (
-                  <img
-                    src={previewThumb}
-                    alt="Post preview cover"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+                  <img src={previewThumb} alt="Post preview cover" referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover" />
                 )}
               </div>
-
-              <div>
-                <p className="text-sm font-bold text-[#0A1128]">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-[#101828] break-words">
                   {title.trim() || 'Your post headline will appear here'}
                 </p>
-                <p className="mt-1.5 text-xs text-[#475569] whitespace-pre-wrap leading-relaxed">
-                  {caption.trim() ||
-                    'Start typing a caption to preview how your copy reads below the cover frame.'}
+                <p className="mt-1.5 text-xs text-[#475569] whitespace-pre-wrap leading-relaxed break-words">
+                  {caption.trim() || 'Start typing a caption to preview how your copy reads below the cover frame.'}
                 </p>
               </div>
             </div>
           </div>
+        </div>
 
-          {/* Saved Drafts List */}
-          <div className="card-surface overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#E6EBF1] flex items-center justify-between">
-              <h2 className="font-display text-sm font-bold text-[#0A1128]">
-                Saved Drafts ({drafts.length})
-              </h2>
+        {/* Right: platforms + caption + schedule */}
+        <div className="lg:col-span-6 space-y-6 min-w-0">
+          <div className="card-surface p-5 sm:p-6 space-y-6">
+            <div>
+              <label className="block text-xs font-semibold text-[#101828] mb-2">
+                Platforms <span className="text-red-500">*</span>
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                {PLATFORMS.map((pl) => {
+                  const checked = selectedPlatforms.includes(pl);
+                  return (
+                    <button key={pl} type="button" role="checkbox" aria-checked={checked}
+                      onClick={() => togglePlatform(pl)}
+                      className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-colors min-h-[44px] ${
+                        checked
+                          ? 'border-[#16C784] bg-[#E8F9F2] text-[#101828]'
+                          : platformError
+                          ? 'border-red-300 bg-white text-[#64748B]'
+                          : 'border-[#E6EBF1] bg-white text-[#64748B] hover:border-slate-300'
+                      }`}>
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <PlatformIcon platform={pl} className={`w-3.5 h-3.5 shrink-0 ${PLATFORM_META[pl].iconColor}`} />
+                        {PLATFORM_META[pl].label}
+                      </span>
+                      {checked && <Check className="w-3.5 h-3.5 text-[#0F9D68] shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+              {platformError && (
+                <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">{platformError}</p>
+              )}
             </div>
 
+            <div>
+              <div className="flex items-center justify-between gap-3 mb-1.5">
+                <label className="text-xs font-semibold text-[#101828]">
+                  Caption <span className="text-red-500">*</span>
+                </label>
+                <span className={`text-xs font-mono tabular-nums ${caption.length > MAX_CHARS * 0.9 ? 'text-amber-700' : 'text-[#64748B]'}`}>
+                  {caption.length} / {MAX_CHARS}
+                </span>
+              </div>
+              <textarea rows={6} maxLength={MAX_CHARS} value={caption}
+                onChange={(e) => { setCaption(e.target.value); if (captionError) setCaptionError(''); }}
+                placeholder="Write your caption, hook, and hashtags..."
+                className={`w-full rounded-xl border px-3.5 py-3 text-sm text-[#101828] leading-relaxed ${
+                  captionError ? 'border-red-400 bg-red-50/30' : 'border-[#E6EBF1]'
+                }`} />
+              {captionError && (
+                <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">{captionError}</p>
+              )}
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-[#E6EBF1]">
+              <div className="min-w-0">
+                <label className="block text-xs font-semibold text-[#101828] mb-1.5">Schedule date</label>
+                <input type="date" value={date} min={formatDateKey(new Date())}
+                  onChange={(e) => { setDate(e.target.value); setScheduleError(''); }}
+                  className="w-full rounded-xl border border-[#E6EBF1] px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[44px]" />
+              </div>
+              <div className="min-w-0">
+                <label className="block text-xs font-semibold text-[#101828] mb-1.5">Schedule time (PKT)</label>
+                <input type="time" value={time}
+                  onChange={(e) => { setTime(e.target.value); setScheduleError(''); }}
+                  className="w-full rounded-xl border border-[#E6EBF1] px-3.5 py-2.5 text-sm font-mono tabular-nums min-h-[44px]" />
+              </div>
+            </div>
+
+            {scheduleError && (
+              <p className="text-xs font-medium text-red-600" role="alert">{scheduleError}</p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+              <button type="button" onClick={handleSaveDraft}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#E6EBF1] bg-white hover:bg-slate-50 text-sm font-semibold text-[#101828] transition-colors min-h-[44px]">
+                <Save className="w-4 h-4" /> Save Draft
+              </button>
+              <button type="button" onClick={handleSchedule}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#16C784] hover:bg-[#12B074] text-[#101828] text-sm font-bold transition-colors min-h-[44px] shadow-sm">
+                <Send className="w-4 h-4" /> Schedule Post
+              </button>
+            </div>
+          </div>
+
+          {/* Saved drafts */}
+          <div className="card-surface overflow-hidden">
+            <div className="px-5 sm:px-6 py-4 border-b border-[#E6EBF1]">
+              <h2 className="font-display text-sm font-bold text-[#101828]">Saved Drafts ({drafts.length})</h2>
+            </div>
             {drafts.length === 0 ? (
               <div className="p-8 text-center">
-                <p className="text-sm font-semibold text-[#0A1128]">No drafts saved yet</p>
-                <p className="text-xs text-[#64748B] mt-1">
-                  Click Save Draft in the composer to store work in progress.
-                </p>
+                <p className="text-sm font-semibold text-[#101828]">No drafts saved yet</p>
+                <p className="text-xs text-[#64748B] mt-1">Click Save Draft in the composer to store work in progress.</p>
               </div>
             ) : (
               <div className="divide-y divide-[#E6EBF1]">
                 {drafts.map((draft) => (
                   <div key={draft.id} className="p-4 space-y-2.5 hover:bg-[#F8FAFC]">
-                    <div className="flex items-start gap-3">
-                      <MediaThumbnail
-                        src={draft.thumbnail}
-                        alt={draft.title}
-                        className="w-16 h-11 rounded-lg object-cover"
-                      />
+                    <div className="flex items-start gap-3 min-w-0">
+                      <MediaThumbnail src={draft.thumbnail} alt={draft.title}
+                        className="w-16 h-11 rounded-xl object-cover shrink-0" />
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-[#0A1128] truncate">
-                          {draft.title}
-                        </p>
-                        <p className="text-xs text-[#64748B] mt-0.5 truncate">
+                        <p className="text-sm font-semibold text-[#101828] break-words">{draft.title}</p>
+                        <p className="text-xs text-[#64748B] mt-0.5 break-words">
                           {draft.projectName} · {draft.updatedAt}
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
                         {draft.platforms.map((pl) => (
-                          <PlatformIcon
-                            key={pl}
-                            platform={pl}
-                            className={`w-3.5 h-3.5 ${PLATFORM_META[pl].iconColor}`}
-                          />
+                          <PlatformIcon key={pl} platform={pl}
+                            className={`w-3.5 h-3.5 ${PLATFORM_META[pl].iconColor}`} />
                         ))}
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => loadDraft(draft)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#0A1128] min-h-[34px]"
-                        >
-                          <FileEdit className="w-3.5 h-3.5" />
-                          Edit
+                        <button type="button" onClick={() => loadDraft(draft)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[#E6EBF1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#101828] min-h-[34px]">
+                          <FileEdit className="w-3.5 h-3.5" /> Edit
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteDraft(draft.id)}
+                        <button type="button" onClick={() => onDeleteDraft(draft.id)}
                           aria-label={`Delete draft ${draft.title}`}
-                          className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 min-h-[34px] min-w-[34px] inline-flex items-center justify-center"
-                        >
+                          className="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 min-h-[34px] min-w-[34px] inline-flex items-center justify-center">
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>

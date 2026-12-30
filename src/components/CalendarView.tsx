@@ -72,6 +72,16 @@ export function CalendarView({
     a.timeSlot.localeCompare(b.timeSlot)
   );
 
+  const upcomingPosts = visiblePosts
+    .filter((post) => post.status === 'scheduled' || post.status === 'publishing')
+    .sort((a, b) => `${a.dateKey} ${a.timeSlot}`.localeCompare(`${b.dateKey} ${b.timeSlot}`))
+    .slice(0, 5);
+  const queueCounts = {
+    upcoming: visiblePosts.filter((post) => post.status === 'scheduled').length,
+    publishing: visiblePosts.filter((post) => post.status === 'publishing').length,
+    published: visiblePosts.filter((post) => post.status === 'published').length,
+  };
+
   const shiftMonth = (delta: number) => {
     setViewDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
   };
@@ -80,11 +90,11 @@ export function CalendarView({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0A1128]">
-            Calendar
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#101828]">
+            Editorial Calendar &amp; Publishing Queue
           </h1>
           <p className="text-sm text-[#64748B] mt-1">
-            Live schedule across every project and platform. Click any day to inspect posts.
+            Plan, schedule and track your content. Click any day to inspect its posts.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
@@ -92,7 +102,7 @@ export function CalendarView({
             value={projectFilter}
             aria-label="Filter calendar by project"
             onChange={(e) => setProjectFilter(e.target.value)}
-            className="rounded-lg border border-[#E6EBF1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0A1128] min-h-[42px]"
+            className="rounded-xl border border-[#E6EBF1] bg-white px-3.5 py-2 text-xs font-semibold text-[#101828] min-h-[42px]"
           >
             <option value="all">All projects</option>
             {projects.map((p) => (
@@ -104,7 +114,7 @@ export function CalendarView({
           <button
             type="button"
             onClick={() => onOpenComposerForDate(selectedDateKey)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors min-h-[42px]"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#16C784] hover:bg-[#12B074] text-[#101828] text-xs font-bold shadow-sm transition-colors min-h-[42px]"
           >
             <Plus className="w-4 h-4" />
             Schedule for {selectedDateKey.slice(5)}
@@ -115,7 +125,7 @@ export function CalendarView({
       <div className="grid xl:grid-cols-12 gap-6 items-start">
         <div className="xl:col-span-8 card-surface overflow-hidden">
           <div className="px-6 py-4 border-b border-[#E6EBF1] flex items-center justify-between gap-4">
-            <h2 className="font-display text-lg font-bold text-[#0A1128]">{monthLabel}</h2>
+            <h2 className="font-display text-lg font-bold text-[#101828]">{monthLabel}</h2>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -123,7 +133,7 @@ export function CalendarView({
                   setViewDate(new Date(today.getFullYear(), today.getMonth(), 1));
                   setSelectedDateKey(todayKey);
                 }}
-                className="px-3 py-1.5 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-xs font-semibold text-[#0A1128] min-h-[36px]"
+                className="px-3 py-1.5 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-xs font-semibold text-[#101828] min-h-[36px]"
               >
                 Today
               </button>
@@ -131,7 +141,7 @@ export function CalendarView({
                 type="button"
                 onClick={() => shiftMonth(-1)}
                 aria-label="Previous month"
-                className="p-2 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-[#0A1128] min-h-[36px] min-w-[36px] flex items-center justify-center"
+                className="p-2 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-[#101828] min-h-[36px] min-w-[36px] flex items-center justify-center"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -139,7 +149,7 @@ export function CalendarView({
                 type="button"
                 onClick={() => shiftMonth(1)}
                 aria-label="Next month"
-                className="p-2 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-[#0A1128] min-h-[36px] min-w-[36px] flex items-center justify-center"
+                className="p-2 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-[#101828] min-h-[36px] min-w-[36px] flex items-center justify-center"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -179,7 +189,7 @@ export function CalendarView({
                 >
                   <span
                     className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold tabular-nums ${
-                      isToday ? 'bg-[#0A1128] text-white' : 'text-[#0A1128]'
+                      isToday ? 'bg-[#101828] text-white' : 'text-[#101828]'
                     }`}
                   >
                     {cell.day}
@@ -195,7 +205,7 @@ export function CalendarView({
                           ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                           : post.status === 'publishing'
                           ? 'bg-amber-50 text-amber-800 border-amber-200'
-                          : 'bg-[#F5F7FA] text-[#0A1128] border-[#E6EBF1]';
+                          : 'bg-[#F5F7FA] text-[#101828] border-[#E6EBF1]';
                       return (
                         <div
                           key={post.id}
@@ -209,7 +219,7 @@ export function CalendarView({
                           <span className="font-semibold shrink-0">
                             {PLATFORM_META[post.platform].short}
                           </span>
-                          <span className="truncate">{post.projectName} → {destinationLabel(post, projects.find((pr) => pr.id === post.projectId))}</span>
+                          <span className="break-words">{post.projectName} → {destinationLabel(post, projects.find((pr) => pr.id === post.projectId))}</span>
                         </div>
                       );
                     })}
@@ -241,12 +251,46 @@ export function CalendarView({
           </div>
         </div>
 
-        <div className="xl:col-span-4 card-surface overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#E6EBF1]">
+        <div className="xl:col-span-4 space-y-6 min-w-0">
+        <div className="card-surface overflow-hidden">
+          <div className="px-5 sm:px-6 py-4 border-b border-[#E6EBF1]">
+            <h2 className="font-display text-base font-bold text-[#101828]">Publishing Queue</h2>
+            <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px] font-semibold tabular-nums">
+              <span className="px-2.5 py-1 rounded-full bg-[#E8F9F2] text-[#0F9D68] border border-[#16C784]/30">Upcoming ({queueCounts.upcoming})</span>
+              <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Publishing ({queueCounts.publishing})</span>
+              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">Published ({queueCounts.published})</span>
+            </div>
+          </div>
+          {upcomingPosts.length === 0 ? (
+            <p className="px-5 sm:px-6 py-5 text-xs text-[#64748B]">Nothing upcoming in the queue yet.</p>
+          ) : (
+            <div className="divide-y divide-[#E6EBF1]">
+              {upcomingPosts.map((post) => (
+                <button
+                  key={post.id}
+                  type="button"
+                  onClick={() => setSelectedDateKey(post.dateKey)}
+                  className="w-full px-5 sm:px-6 py-3 flex items-center gap-3 text-left hover:bg-[#F8FAFC] transition-colors"
+                >
+                  <MediaThumbnail src={post.thumbnail} alt={post.title} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-[#101828] break-words">{post.title}</span>
+                    <span className="block text-xs text-[#64748B] tabular-nums break-words">
+                      {post.dateKey} · {post.timeSlot} · {PLATFORM_META[post.platform].label}
+                    </span>
+                  </span>
+                  <StatusIndicator status={post.status} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="card-surface overflow-hidden">
+          <div className="px-5 sm:px-6 py-4 border-b border-[#E6EBF1]">
             <p className="text-xs font-medium text-[#16C784]">
               {selectedDateKey === todayKey ? "Today's Schedule" : 'Selected Day Schedule'}
             </p>
-            <h2 className="font-display text-lg font-bold text-[#0A1128] tabular-nums mt-0.5">
+            <h2 className="font-display text-lg font-bold text-[#101828] tabular-nums mt-0.5">
               {selectedDateKey}
             </h2>
             <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
@@ -256,7 +300,7 @@ export function CalendarView({
 
           {selectedPosts.length === 0 ? (
             <div className="p-8 text-center space-y-3">
-              <p className="text-sm font-semibold text-[#0A1128]">No posts scheduled</p>
+              <p className="text-sm font-semibold text-[#101828]">No posts scheduled</p>
               <p className="text-xs text-[#64748B]">
                 {projectFilter !== 'all'
                   ? 'Try switching to All projects or schedule a release for this day.'
@@ -265,7 +309,7 @@ export function CalendarView({
               <button
                 type="button"
                 onClick={() => onOpenComposerForDate(selectedDateKey)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold min-h-[38px]"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#16C784] hover:bg-[#12B074] text-[#101828] text-xs font-bold shadow-sm min-h-[38px]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Schedule Post
@@ -276,7 +320,7 @@ export function CalendarView({
               {selectedPosts.map((post) => (
                 <div key={post.id} className="p-4 space-y-2.5 hover:bg-[#F8FAFC] transition-colors">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#0A1128] tabular-nums">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#101828] tabular-nums">
                       <Clock className="w-3.5 h-3.5 text-[#16C784]" />
                       {post.timeSlot}
                     </span>
@@ -285,9 +329,9 @@ export function CalendarView({
                   <div className="flex items-center gap-3">
                     <MediaThumbnail src={post.thumbnail} alt={post.title} />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-[#0A1128] truncate">{post.title}</p>
+                      <p className="text-sm font-semibold text-[#101828] break-words">{post.title}</p>
                       <div className="flex items-center gap-2 text-xs text-[#64748B] mt-0.5">
-                        <span className="truncate">{post.projectName} → {destinationLabel(post, projects.find((pr) => pr.id === post.projectId))}</span>
+                        <span className="break-words">{post.projectName} → {destinationLabel(post, projects.find((pr) => pr.id === post.projectId))}</span>
                         <span aria-hidden="true">·</span>
                         <span className="inline-flex items-center gap-1">
                           <PlatformIcon
@@ -303,7 +347,7 @@ export function CalendarView({
                     <button
                       type="button"
                       onClick={() => onRetry(post.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A1128] text-white text-xs font-semibold min-h-[34px]"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#101828] text-white text-xs font-semibold min-h-[34px]"
                     >
                       <RotateCcw className="w-3 h-3 text-[#16C784]" />
                       Retry {PLATFORM_META[post.platform].label}
@@ -313,6 +357,7 @@ export function CalendarView({
               ))}
             </div>
           )}
+        </div>
         </div>
       </div>
     </div>

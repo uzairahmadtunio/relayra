@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Link2, Settings2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Clock, Link2, Plus, Settings2 } from 'lucide-react';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { Modal } from './UiPrimitives';
 import type { ConnectionProvider, ConnectionSummary, IntegrationItem, Platform, Project } from '../types';
@@ -105,83 +105,489 @@ export function IntegrationsView({
     return 'bg-amber-50 text-amber-800 border-amber-200';
   };
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0A1128]">
-          Integrations
-        </h1>
-        <p className="text-sm text-[#64748B] mt-1">
-          Honest connection status for every publishing channel and Google Drive asset folder.
+  // --- Connections Center (redesign board 2026-12-30) ---------------------
+  const [activeTab, setActiveTab] = useState<ConnectionProvider>('google');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [healthDetailsOpen, setHealthDetailsOpen] = useState(false);
+
+  const startConnect = (provider: ConnectionProvider) => {
+    setAddMenuOpen(false);
+    const u = connectUrl(provider, workspaceId);
+    if (u) window.location.href = u;
+  };
+
+  const tabs: {
+    provider: ConnectionProvider;
+    label: string;
+    list: ConnectionSummary[];
+    configured: boolean;
+  }[] = [
+    { provider: 'google', label: 'Google', list: conns.google, configured: true },
+    { provider: 'meta', label: 'Meta', list: conns.meta, configured: conns.metaConfigured },
+    { provider: 'tiktok', label: 'TikTok', list: conns.tiktok, configured: conns.tiktokConfigured },
+  ];
+  const activeTabConfig = tabs.find((t) => t.provider === activeTab) ?? tabs[0];
+
+  // Connection Health is computed only from real connection state:
+  // healthy (token not expired) accounts / all connected accounts.
+  const allAccounts = [...conns.google, ...conns.meta, ...conns.tiktok];
+  const healthyCount = allAccounts.filter((c) => !c.tokenExpired).length;
+  const unhealthyCount = allAccounts.length - healthyCount;
+  const healthPct = allAccounts.length
+    ? Math.round((healthyCount / allAccounts.length) * 100)
+    : 0;
+  const ringR = 52;
+  const ringC = 2 * Math.PI * ringR;
+
+  const providerIcon = (provider: ConnectionProvider) => {
+    if (provider === 'google') {
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden="true">
+          <path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.3h6.5c-.1 1.1-.8 2.7-2.4 3.8l3.7 2.9c2.3-2.1 3.7-5.1 3.7-8.8z" />
+          <path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.7-2.9c-1 .7-2.4 1.2-4.2 1.2-3.2 0-5.9-2.1-6.8-5l-3.9 3C3.3 21.3 7.3 24 12 24z" />
+          <path fill="#FBBC05" d="M5.2 14.4c-.2-.7-.4-1.5-.4-2.4s.1-1.7.4-2.4l-3.9-3C.5 8.2 0 10 0 12s.5 3.8 1.3 5.4l3.9-3z" />
+          <path fill="#EA4335" d="M12 4.7c1.8 0 3 .8 3.7 1.4l3.3-3.2C17.9 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.6l3.9 3c.9-2.8 3.6-4.9 6.8-4.9z" />
+        </svg>
+      );
+    }
+    if (provider === 'meta') {
+      return <PlatformIcon platform="facebook" className="w-5 h-5 text-blue-600" />;
+    }
+    return <PlatformIcon platform="tiktok" className="w-5 h-5 text-slate-900" />;
+  };
+
+  const accountSummary = (provider: ConnectionProvider, c: ConnectionSummary): string => {
+    if (provider === 'google') {
+      const n = c.channels?.length ?? 0;
+      return n
+        ? `${n} ${n === 1 ? 'Channel' : 'Channels'} · 1 Drive`
+        : 'No YouTube channel · 1 Drive';
+    }
+    if (provider === 'meta') {
+      const pages = c.pages?.length ?? 0;
+      const ig = c.instagram?.length ?? 0;
+      return `${pages} ${pages === 1 ? 'Page' : 'Pages'} · ${ig} Instagram`;
+    }
+    return c.tokenExpired ? 'Token expired — reconnect to publish' : 'TikTok account';
+  };
+
+  const accountDetail = (provider: ConnectionProvider, c: ConnectionSummary) => {
+    const usedBy = projectsUsingConnection(projects, c.id);
+    const rowCls = 'flex items-center gap-2.5 text-xs text-[#334155] min-w-0';
+    return (
+      <div className="mt-3 pt-3 border-t border-[#E6EBF1] space-y-2.5">
+        {provider === 'google' && (
+          <>
+            {(c.channels || []).length ? (
+              (c.channels || []).map((ch) => (
+                <p key={ch.id} className={rowCls}>
+                  <PlatformIcon platform="youtube" className="w-4 h-4 text-red-600 shrink-0" />
+                  <span className="font-medium text-[#101828] truncate">{ch.title}</span>
+                  <span className="text-[#94A3B8] font-mono text-[10px] truncate hidden sm:inline">{ch.id}</span>
+                </p>
+              ))
+            ) : (
+              <p className="text-xs text-[#64748B]">
+                No YouTube channel on this Gmail — connect a Gmail that owns a channel to publish
+                to YouTube.
+              </p>
+            )}
+            <p className={rowCls}>
+              <PlatformIcon platform="google-drive" className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                Google Drive
+                {c.driveUser?.emailAddress || c.email
+                  ? ` — ${c.driveUser?.emailAddress || c.email}`
+                  : ''}
+                {c.driveUser?.displayName ? ` (${c.driveUser.displayName})` : ''}
+              </span>
+            </p>
+          </>
+        )}
+        {provider === 'meta' && (
+          <>
+            {(c.pages || []).length ? (
+              (c.pages || []).map((pg) => (
+                <p key={pg.id} className={rowCls}>
+                  <PlatformIcon platform="facebook" className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span className="font-medium text-[#101828] truncate">{pg.name}</span>
+                </p>
+              ))
+            ) : (
+              <p className="text-xs text-[#64748B]">No Facebook Page on this login.</p>
+            )}
+            {(c.instagram || []).length ? (
+              (c.instagram || []).map((ig) => (
+                <p key={ig.id} className={rowCls}>
+                  <PlatformIcon platform="instagram" className="w-4 h-4 text-fuchsia-600 shrink-0" />
+                  <span className="font-medium text-[#101828] truncate">
+                    @{ig.username || ig.pageName}
+                  </span>
+                  {ig.username && (
+                    <span className="text-[#94A3B8] truncate">via {ig.pageName}</span>
+                  )}
+                </p>
+              ))
+            ) : (
+              <p className="text-xs text-[#64748B]">
+                No Instagram Business/Creator account linked to these Pages.
+              </p>
+            )}
+          </>
+        )}
+        {provider === 'tiktok' && (
+          <p className={rowCls}>
+            <PlatformIcon platform="tiktok" className="w-4 h-4 text-slate-900 shrink-0" />
+            <span className="truncate">
+              {c.accountLabel}
+              {c.user?.displayName && c.user.displayName !== c.accountLabel
+                ? ` (${c.user.displayName})`
+                : ''}
+              {c.tokenExpired
+                ? ' — token expired, reconnect to publish.'
+                : ' — public posting starts after the TikTok audit.'}
+            </span>
+          </p>
+        )}
+        <p className="text-[11px] text-[#64748B] leading-relaxed">
+          {usedBy.length
+            ? `Used by: ${usedBy.map((p) => p.name).join(', ')}`
+            : 'No project is assigned to this account yet.'}
         </p>
+        <div className="flex flex-wrap gap-2 pt-1">
+          {c.tokenExpired && (
+            <button
+              type="button"
+              onClick={() => startConnect(provider)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold min-h-[40px]"
+            >
+              <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+              Reconnect
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setDisconnecting({ provider, conn: c })}
+            className="px-3 py-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold min-h-[40px]"
+          >
+            Disconnect
+          </button>
+        </div>
       </div>
+    );
+  };
 
-
-      {/* Connection Center: Google / Meta / TikTok / Drive, multi-account */}
-      <section aria-label="Connection Center" className="space-y-4">
-        <div>
-          <h2 className="font-display text-lg font-bold text-[#101828]">Connection Center</h2>
-          <p className="text-xs text-[#64748B] mt-1">
-            Connect as many accounts as you need — each project chooses its own YouTube channel,
-            Facebook Page, Instagram, TikTok and Drive folder. Disconnecting one account never
-            touches the others.
+  return (
+    <div className="space-y-6 min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0A1128]">
+            Connections Center
+          </h1>
+          <p className="text-sm text-[#64748B] mt-1">
+            Manage your Google, Meta and TikTok connections.
           </p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {([
-            { provider: 'google' as ConnectionProvider, title: 'Google Accounts', list: conns.google, configured: true,
-              detail: (c: ConnectionSummary) => (c.channels || []).map((ch) => ch.title).join(' · ') || 'No YouTube channel on this Gmail' },
-            { provider: 'meta' as ConnectionProvider, title: 'Meta Accounts', list: conns.meta, configured: conns.metaConfigured,
-              detail: (c: ConnectionSummary) => [...(c.pages || []).map((pg) => pg.name), ...(c.instagram || []).map((ig) => `@${ig.username || ig.pageName}`)].join(' · ') || 'No Pages on this login' },
-            { provider: 'tiktok' as ConnectionProvider, title: 'TikTok Accounts', list: conns.tiktok, configured: conns.tiktokConfigured,
-              detail: (c: ConnectionSummary) => (c.tokenExpired ? 'Token expired — reconnect' : 'Connected') },
-            { provider: 'google' as ConnectionProvider, title: 'Google Drive', list: conns.google, configured: true, drive: true,
-              detail: (c: ConnectionSummary) => c.driveUser?.displayName && c.driveUser.displayName !== c.accountLabel && c.driveUser.displayName !== c.driveUser.emailAddress ? c.driveUser.displayName : 'Drive ready for folder scans' },
-          ]).map((card) => {
-            const unhealthy = card.list.filter((c) => c.tokenExpired).length;
-            const health = conns.loading ? 'Checking…' : !card.configured ? 'Setup pending'
-              : card.list.length === 0 ? 'Not connected'
-              : unhealthy ? `${unhealthy} need${unhealthy === 1 ? 's' : ''} reconnect` : 'Healthy';
-            return (
-              <article key={card.title} className="card-surface p-5 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#101828]">{card.title}</h3>
-                    <p className="text-[11px] text-[#64748B] mt-0.5 tabular-nums">
-                      {conns.loading ? '…' : `${card.list.length} connected`}
-                    </p>
-                  </div>
-                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${health === 'Healthy' ? 'bg-[#E8F9F2] text-[#0F9D68] border-[#16C784]/35' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
-                    {health}
-                  </span>
-                </div>
-                {card.list.length > 0 && (
-                  <ul className="space-y-2">
-                    {card.list.map((c) => (
-                      <li key={`${card.title}-${c.id}`} className="text-xs border-t border-[#E6EBF1] pt-2">
-                        <p className="font-semibold text-[#101828] truncate">{connectionDisplayName(c)}</p>
-                        <p className="text-[11px] text-[#64748B] truncate">{card.detail(c)}</p>
-                        {!card.drive && (
-                          <button type="button" onClick={() => setDisconnecting({ provider: card.provider, conn: c })}
-                            className="mt-1 text-[11px] font-semibold text-red-700 hover:underline min-h-[28px]">
-                            Disconnect
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <button type="button" disabled={!card.configured}
-                  onClick={() => { const u = connectUrl(card.provider, workspaceId); if (u) window.location.href = u; }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#16C784] hover:bg-[#12B074] disabled:opacity-40 text-[#101828] text-xs font-semibold min-h-[40px]">
-                  <Link2 className="w-3.5 h-3.5" />
-                  {card.list.length ? 'Add another account' : 'Connect account'}
-                </button>
-              </article>
-            );
-          })}
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setAddMenuOpen((v) => !v)}
+            aria-haspopup="menu"
+            aria-expanded={addMenuOpen}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold min-h-[44px] transition-colors"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Add Connection
+          </button>
+          {addMenuOpen && (
+            <>
+              <button
+                type="button"
+                aria-label="Close add connection menu"
+                className="fixed inset-0 z-10 cursor-default"
+                onClick={() => setAddMenuOpen(false)}
+              />
+              <div
+                role="menu"
+                className="absolute right-0 top-full mt-2 z-20 w-64 max-w-[calc(100vw-2rem)] card-surface p-1.5 shadow-xl"
+              >
+                {tabs.map((t) => (
+                  <button
+                    key={t.provider}
+                    type="button"
+                    role="menuitem"
+                    disabled={!t.configured}
+                    onClick={() => startConnect(t.provider)}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left hover:bg-[#F5F7FA] disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px]"
+                  >
+                    <span className="w-8 h-8 rounded-lg bg-[#F5F7FA] border border-[#E6EBF1] flex items-center justify-center shrink-0">
+                      {providerIcon(t.provider)}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-[#101828]">
+                        Connect {t.label}
+                        {t.list.length ? ' (another account)' : ''}
+                      </span>
+                      <span className="block text-[11px] text-[#64748B] tabular-nums">
+                        {t.configured
+                          ? `${t.list.length} connected`
+                          : `${t.label} app setup pending`}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
-      </section>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-5 items-start">
+        {/* Account tabs + rows */}
+        <section aria-label="Connected accounts" className="card-surface p-4 sm:p-6 min-w-0">
+          <div
+            role="tablist"
+            aria-label="Connection providers"
+            className="flex flex-wrap gap-1.5 border-b border-[#E6EBF1] pb-3"
+          >
+            {tabs.map((t) => {
+              const isActive = t.provider === activeTab;
+              return (
+                <button
+                  key={t.provider}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => {
+                    setActiveTab(t.provider);
+                    setExpandedId(null);
+                  }}
+                  className={`px-3.5 py-2 rounded-lg text-sm font-semibold tabular-nums min-h-[40px] transition-colors ${
+                    isActive
+                      ? 'bg-[#E8F9F2] text-[#0F9D68] border border-[#16C784]/40'
+                      : 'text-[#64748B] border border-transparent hover:bg-[#F5F7FA] hover:text-[#101828]'
+                  }`}
+                >
+                  {t.label} ({conns.loading ? '…' : t.list.length})
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-4 space-y-3">
+            {conns.loading ? (
+              <>
+                {[0, 1].map((i) => (
+                  <div
+                    key={i}
+                    className="h-[68px] rounded-xl bg-slate-100 border border-[#E6EBF1] animate-pulse"
+                    aria-label="Loading connected accounts"
+                  />
+                ))}
+              </>
+            ) : activeTabConfig.list.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F5F7FA] p-6 text-center space-y-3">
+                <p className="text-sm font-semibold text-[#101828]">
+                  No {activeTabConfig.label} account connected yet
+                </p>
+                <p className="text-xs text-[#64748B] max-w-sm mx-auto leading-relaxed">
+                  {activeTabConfig.provider === 'google' &&
+                    'Connect a Gmail to publish to its YouTube channels and scan its Google Drive folders. You can connect more than one.'}
+                  {activeTabConfig.provider === 'meta' &&
+                    (activeTabConfig.configured
+                      ? 'Connect a Facebook login to publish to its Pages and linked Instagram accounts. You can connect more than one.'
+                      : 'Meta app setup is pending — connecting will unlock once META_APP_ID and META_APP_SECRET are configured.')}
+                  {activeTabConfig.provider === 'tiktok' &&
+                    (activeTabConfig.configured
+                      ? 'Connect a TikTok account to publish to it. Public posting starts after the TikTok audit.'
+                      : 'TikTok app setup is pending — connecting will unlock once the TikTok app is configured.')}
+                </p>
+                <button
+                  type="button"
+                  disabled={!activeTabConfig.configured}
+                  onClick={() => startConnect(activeTabConfig.provider)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] disabled:opacity-40 disabled:cursor-not-allowed text-[#0A1128] text-sm font-semibold min-h-[44px]"
+                >
+                  <Link2 className="w-4 h-4" aria-hidden="true" />
+                  Connect {activeTabConfig.label}
+                </button>
+              </div>
+            ) : (
+              activeTabConfig.list.map((c) => {
+                const expanded = expandedId === c.id;
+                return (
+                  <article
+                    key={c.id}
+                    className={`rounded-xl border p-3.5 sm:p-4 transition-colors ${
+                      expanded ? 'border-[#16C784]/50 bg-white' : 'border-[#E6EBF1] bg-white'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(expanded ? null : c.id)}
+                      aria-expanded={expanded}
+                      className="w-full flex items-center gap-3 text-left min-w-0 min-h-[44px]"
+                    >
+                      <span className="w-10 h-10 rounded-xl bg-[#F5F7FA] border border-[#E6EBF1] flex items-center justify-center shrink-0">
+                        {providerIcon(activeTabConfig.provider)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold text-[#101828] truncate">
+                          {c.label || c.accountLabel}
+                        </span>
+                        <span className="block text-[11px] text-[#64748B] truncate">
+                          {c.label && c.accountLabel !== c.label ? `${c.accountLabel} · ` : ''}
+                          {accountSummary(activeTabConfig.provider, c)}
+                        </span>
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap shrink-0 ${
+                          c.tokenExpired
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-[#E8F9F2] text-[#0F9D68] border-[#16C784]/35'
+                        }`}
+                      >
+                        {c.tokenExpired ? 'Token expired' : 'Connected'}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-[#94A3B8] shrink-0 transition-transform ${
+                          expanded ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    {expanded && accountDetail(activeTabConfig.provider, c)}
+                  </article>
+                );
+              })
+            )}
+          </div>
+
+          {!conns.loading && activeTabConfig.list.length > 0 && (
+            <button
+              type="button"
+              disabled={!activeTabConfig.configured}
+              onClick={() => startConnect(activeTabConfig.provider)}
+              className="mt-4 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-[#16C784]/50 text-[#0F9D68] hover:bg-[#E8F9F2] disabled:opacity-40 text-xs font-semibold min-h-[44px] transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              Add another {activeTabConfig.label} account
+            </button>
+          )}
+        </section>
+
+        {/* Connection Health — real state only, never a fake 100% */}
+        <section aria-label="Connection Health" className="card-surface p-4 sm:p-6 min-w-0">
+          <h2 className="font-display text-base font-bold text-[#101828]">Connection Health</h2>
+          <div className="mt-4 flex flex-col items-center text-center">
+            <div className="relative w-32 h-32 shrink-0">
+              <svg viewBox="0 0 128 128" className="w-32 h-32 -rotate-90" aria-hidden="true">
+                <circle cx="64" cy="64" r={ringR} fill="none" stroke="#E6EBF1" strokeWidth="10" />
+                <circle
+                  cx="64"
+                  cy="64"
+                  r={ringR}
+                  fill="none"
+                  stroke={
+                    conns.loading || allAccounts.length === 0
+                      ? '#CBD5E1'
+                      : unhealthyCount
+                        ? '#F59E0B'
+                        : '#16C784'
+                  }
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeDasharray={ringC}
+                  strokeDashoffset={ringC - (ringC * (conns.loading ? 0 : healthPct)) / 100}
+                  className="transition-[stroke-dashoffset] duration-500"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="font-display text-3xl font-extrabold text-[#0A1128] tabular-nums">
+                  {conns.loading ? '…' : `${healthPct}%`}
+                </span>
+                {!conns.loading && allAccounts.length > 0 && (
+                  <span className="text-[11px] text-[#64748B] tabular-nums">
+                    {healthyCount} of {allAccounts.length} healthy
+                  </span>
+                )}
+              </div>
+            </div>
+            <p className="mt-3 text-sm font-medium text-[#334155]">
+              {conns.loading
+                ? 'Checking connections…'
+                : allAccounts.length === 0
+                  ? 'No accounts connected yet'
+                  : unhealthyCount === 0
+                    ? 'All systems healthy'
+                    : `${unhealthyCount} ${unhealthyCount === 1 ? 'account needs' : 'accounts need'} reconnect`}
+            </p>
+            <button
+              type="button"
+              onClick={() => setHealthDetailsOpen((v) => !v)}
+              aria-expanded={healthDetailsOpen}
+              className="mt-3 px-4 py-2 rounded-lg border border-[#E6EBF1] hover:bg-[#F5F7FA] text-xs font-semibold text-[#0A1128] min-h-[40px] transition-colors"
+            >
+              {healthDetailsOpen ? 'Hide Details' : 'View Details'}
+            </button>
+          </div>
+
+          {healthDetailsOpen && (
+            <div className="mt-4 pt-4 border-t border-[#E6EBF1] space-y-3">
+              {tabs.map((t) => {
+                const healthy = t.list.filter((c) => !c.tokenExpired).length;
+                return (
+                  <div key={t.provider} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-2 font-medium text-[#101828]">
+                      {providerIcon(t.provider)}
+                      {t.label}
+                    </span>
+                    <span className="text-[#64748B] tabular-nums">
+                      {conns.loading
+                        ? 'Checking…'
+                        : t.list.length === 0
+                          ? t.configured
+                            ? 'Not connected'
+                            : 'Setup pending'
+                          : `${healthy}/${t.list.length} healthy`}
+                    </span>
+                  </div>
+                );
+              })}
+              {!conns.loading && unhealthyCount > 0 && (
+                <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 space-y-1">
+                  <p className="text-[11px] font-semibold text-amber-800 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                    Needs reconnect
+                  </p>
+                  {allAccounts
+                    .filter((c) => c.tokenExpired)
+                    .map((c) => (
+                      <p key={c.id} className="text-[11px] text-amber-800 truncate">
+                        {connectionDisplayName(c)}
+                      </p>
+                    ))}
+                </div>
+              )}
+              {!conns.loading && allAccounts.length === 0 && (
+                <p className="text-[11px] text-[#64748B] leading-relaxed">
+                  Health is measured from your connected accounts. Connect your first account to
+                  start publishing.
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div>
+        <h2 className="font-display text-lg font-bold text-[#101828]">Platforms</h2>
+        <p className="text-xs text-[#64748B] mt-1">
+          Honest connection status for every publishing channel and Google Drive asset folder.
+          Each project chooses its exact destination in Project Account Mapping.
+        </p>
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {integrations.map((item) => {

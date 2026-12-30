@@ -61,7 +61,8 @@ const NAV_ITEMS: NavItem[] = [
 const SECONDARY_LINKS: NavItem[] = [
   { id: 'composer', label: 'Composer', icon: PenSquare },
   { id: 'queue', label: 'Publishing Queue', icon: ListChecks },
-  { id: 'integrations', label: 'Integrations', icon: PlugZap },
+  { id: 'integrations', label: 'Connections Center', icon: PlugZap },
+  { id: 'mapping', label: 'Project Mapping', icon: FolderKanban },
 ];
 
 export const VIEW_TITLES: Record<AppView, { title: string; section: string }> = {
@@ -76,7 +77,8 @@ export const VIEW_TITLES: Record<AppView, { title: string; section: string }> = 
   analytics: { title: 'Analytics', section: 'Insights' },
   automation: { title: 'Google Drive Automation', section: 'Automation' },
   team: { title: 'Team & Permissions', section: 'Workspace' },
-  integrations: { title: 'Integrations', section: 'Workspace' },
+  integrations: { title: 'Connections Center', section: 'Workspace' },
+  mapping: { title: 'Project Account Mapping', section: 'Workspace' },
   settings: { title: 'Settings & Billing', section: 'Workspace' },
 };
 
@@ -581,7 +583,8 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
         {/* Global Top Bar */}
-        <header className="sticky top-0 z-20 h-16 bg-white/95 backdrop-blur-sm border-b border-[#E6EBF1] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-[#E6EBF1] px-4 sm:px-6 lg:px-8 py-2 sm:h-16 sm:py-0 flex flex-col sm:flex-row sm:items-center justify-center sm:justify-between gap-2 sm:gap-3">
+          <div className="flex items-center justify-between gap-3 w-full sm:w-auto sm:flex-1 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0 shrink">
             <button
               type="button"
@@ -596,7 +599,7 @@ export function AppShell({
                 {activeWorkspace?.name || meta.section}
               </span>
               <span className="hidden xl:inline text-slate-300">/</span>
-              <span className="font-semibold text-[#0A1128] whitespace-nowrap text-[13px] sm:text-sm">{meta.title}</span>
+              <span className="font-semibold text-[#0A1128] text-sm sm:text-base leading-tight break-words">{meta.title}</span>
             </div>
           </div>
 
@@ -605,7 +608,7 @@ export function AppShell({
             value={selectedProjectId}
             aria-label="Filter by project"
             onChange={(e) => onSelectProject?.(e.target.value)}
-            className="rounded-lg border border-[#E6EBF1] bg-white px-2 py-1.5 text-[11px] sm:text-xs font-semibold text-[#101828] min-h-[38px] w-[96px] sm:w-[160px] shrink-0 truncate"
+            className="hidden sm:block rounded-lg border border-[#E6EBF1] bg-white px-2 py-1.5 text-xs font-semibold text-[#101828] min-h-[38px] w-[160px] shrink-0 truncate"
           >
             <option value="all">All projects</option>
             {projects.map((pr) => (
@@ -885,6 +888,22 @@ export function AppShell({
               <PenSquare className="w-3.5 h-3.5" />
               New Post
             </button>
+          </div>
+          </div>
+
+          {/* Phone: project switcher on its own row so long titles never clip */}
+          <div className="sm:hidden w-full">
+            <select
+              value={selectedProjectId}
+              aria-label="Filter by project"
+              onChange={(e) => onSelectProject?.(e.target.value)}
+              className="w-full rounded-lg border border-[#E6EBF1] bg-white px-3 py-2 text-xs font-semibold text-[#101828] min-h-[40px]"
+            >
+              <option value="all">All projects</option>
+              {projects.map((pr) => (
+                <option key={pr.id} value={pr.id}>{pr.name}{pr.active ? '' : ' (paused)'}</option>
+              ))}
+            </select>
           </div>
         </header>
 
