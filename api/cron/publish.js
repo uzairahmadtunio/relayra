@@ -1,7 +1,8 @@
 import { isDriveId, safeMessage, sendJson } from '../_google.js';
 import { dbConfigured, dbListDueQueue, dbClaimQueueRow, dbUpdateQueueRow } from '../_db.js';
 import { googleAccessFromStored, loadServerToken } from '../_tokens.js';
-import { publishYouTube, publishFacebook } from '../_publish.js';
+import { publishYouTube, publishFacebook, publishInstagram } from '../_publish.js';
+import { mediaTokenConfigured, mediaUrlFor } from '../_media-token.js';
 
 // 24/7 server publisher (Phase 10). Vercel Cron (vercel.json, daily on
 // Hobby) hits this with `Authorization: Bearer <CRON_SECRET>`.
@@ -9,8 +10,8 @@ import { publishYouTube, publishFacebook } from '../_publish.js';
 // (scheduled -> publishing, only if still scheduled) -> publish with
 // server-stored tokens -> mark published/failed in DB. Claim-first makes
 // it idempotent vs the browser checker and vs overlapping cron runs.
-// Honest limits: Instagram/TikTok rows are skipped (IG needs public URL,
-// TikTok audit pending); rows without driveFileId/tokens fail with a
+// Honest limits: TikTok rows are skipped (audit pending); Instagram uses a
+// signed 30-minute stream URL so Drive files stay private; rows without driveFileId/tokens fail with a
 // recorded reason, never silently. Daily cron = due posts publish on the
 // next run, not at the exact minute (Hobby limit).
 export const config = { maxDuration: 300 };
@@ -24,10 +25,15 @@ async function publishRow(row) {
     throw { message: 'Drive file id nahi hai, server publish nahi ho sakta.' };
   }
   if (p.platform === 'youtube') {
-    const google = await googleAccessFromStored(ws);
+    const google = await googleAccessFromStored(ws, p.connectionId);
     if (!google) throw { message: 'Google token server par nahi hai. Integrations se dobara Connect karein.' };
+    const driveGoogle = p.driveConnectionId && p.driveConnectionId !== p.connectionId
+      ? await googleAccessFromStored(ws, p.driveConnectionId)
+      : google;
+    if (!driveGoogle) throw { message: 'Drive wala Google account server par nahi hai. Dobara Connect karein.' };
     const r = await publishYouTube({
       accessToken: google.accessToken,
+      driveAccessToken: driveGoogle.accessToken,
       driveFileId: p.driveFileId,
       coverFileId: isDriveId(p.coverFileId) ? p.coverFileId : undefined,
       title: p.title || 'RELAYRA video',
@@ -37,7 +43,7 @@ async function publishRow(row) {
     return r.url;
   }
   if (p.platform === 'facebook') {
-    const meta = await loadServerToken(ws, 'meta');
+    const meta = await loadServerToken(ws, 'meta', p.connectionId);
     const pages = meta?.data?.pages || [];
     if (!meta?.data?.userToken || !pages.length) {
       throw { message: 'Facebook token server par nahi hai. Integrations se dobara Connect karein.' };
@@ -45,9 +51,10 @@ async function publishRow(row) {
     if (meta.data.expiry && meta.data.expiry < Date.now()) {
       throw { message: 'Meta connection expire ho gaya hai. Integrations se dobara Connect karein.' };
     }
-    const page = (p.pageId && pages.find((x) => String(x.id) === String(p.pageId))) || pages[0];
+    const page = p.pageId ? pages.find((x) => String(x.id) === String(p.pageId)) : pages[0];
+    if (p.pageId && !page) throw { message: 'Selected Facebook Page is Meta account par nahi hai. Project binding check karein.' };
     if (!page?.accessToken) throw { message: 'Page token nahi mila. Dobara Connect karein.' };
-    const google = await googleAccessFromStored(ws);
+    const google = await googleAccessFromStored(ws, p.driveConnectionId);
     const r = await publishFacebook({
       page,
       driveFileId: p.driveFileId,
@@ -56,6 +63,36 @@ async function publishRow(row) {
       title: p.title || undefined,
     });
     return r.url;
+  }
+  if (p.platform === 'instagram') {
+    const meta = await loadServerToken(ws, 'meta', p.connectionId);
+    const pages = meta?.data?.pages || [];
+    if (!meta?.data?.userToken || !pages.length) {
+      throw { message: 'Meta token server par nahi hai. Integrations se dobara Connect karein.' };
+    }
+    if (meta.data.expiry && meta.data.expiry < Date.now()) {
+      throw { message: 'Meta connection expire ho gaya hai. Integrations se dobara Connect karein.' };
+    }
+    const page = p.igId
+      ? pages.find((x) => x.instagram && String(x.instagram.id) === String(p.igId))
+      : pages.find((x) => x.instagram);
+    if (!page?.instagram?.id || !page.accessToken) {
+      throw { message: 'Koi Instagram account connected Page se linked nahi hai.' };
+    }
+    if (!mediaTokenConfigured()) throw { message: 'Temporary media URL configured nahi hai.' };
+    const google = await googleAccessFromStored(ws, p.driveConnectionId);
+    if (!google?.accessToken) throw { message: 'Drive wala Google account server par nahi hai. Dobara Connect karein.' };
+    // Signed 30-min stream URL; Drive permissions unchanged. Cron has no
+    // public host of its own, so use the production origin.
+    const videoUrl = mediaUrlFor(
+      { headers: { host: process.env.RELAYRA_PUBLIC_HOST || 'relayra-kappa.vercel.app' } },
+      { fileId: p.driveFileId, workspaceId: ws, connectionId: p.driveConnectionId || '' }
+    );
+    const r = await publishInstagram({
+      page, igId: String(page.instagram.id), videoUrl, caption: p.caption || '',
+    });
+    if (r.processing) throw { message: 'Instagram abhi process kar raha hai; container ' + r.containerId + ' resume karein.' };
+    return r.permalink;
   }
   throw { message: `Platform ${p.platform} server publish abhi supported nahi.` };
 }
@@ -97,7 +134,7 @@ export default async function handler(req, res) {
   for (const row of due) {
     if (attempted >= MAX_PER_RUN) break;
     const p = row.payload || {};
-    if (p.platform !== 'youtube' && p.platform !== 'facebook') {
+    if (p.platform !== 'youtube' && p.platform !== 'facebook' && p.platform !== 'instagram') {
       results.push({ id: p.id || row.id, platform: p.platform, status: 'skipped_unsupported' });
       continue;
     }
