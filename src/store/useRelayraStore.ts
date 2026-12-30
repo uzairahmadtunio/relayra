@@ -9,6 +9,7 @@ import type {
   Platform,
   Project,
   QueuedPost,
+  RecurrenceRule,
   RelayraState,
   TeamRole,
   ToastMessage,
@@ -88,6 +89,13 @@ function makeNotif(
   };
 }
 
+function normalizeCollections(parsed:any){
+ return {
+  ideas:Array.isArray(parsed.ideas)?parsed.ideas:[], signatures:Array.isArray(parsed.signatures)?parsed.signatures:[],
+  hashtagGroups:Array.isArray(parsed.hashtagGroups)?parsed.hashtagGroups:[], labels:Array.isArray(parsed.labels)?parsed.labels:[],
+  brandVoices:Array.isArray(parsed.brandVoices)?parsed.brandVoices:[], mediaAlbums:Array.isArray(parsed.mediaAlbums)?parsed.mediaAlbums:[],
+ };
+}
 function loadState(): RelayraState {
   try {
     // Seed/demo data loads ONLY when explicitly requested (?demo=1).
@@ -110,6 +118,7 @@ function loadState(): RelayraState {
         : workspaces[0].id;
     return {
       ...parsed,
+      ...normalizeCollections(parsed),
       workspaces,
       activeWorkspaceId,
       drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
@@ -186,6 +195,7 @@ function loadAccountState(email: string): RelayraState | null {
     if ((parsed.user?.email || '').toLowerCase() !== email.trim().toLowerCase()) return null;
     return {
       ...parsed,
+      ...normalizeCollections(parsed),
       drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
       inbox: Array.isArray(parsed.inbox) ? parsed.inbox : [],
       folders: Array.isArray(parsed.folders) ? parsed.folders : [],
@@ -659,6 +669,9 @@ export function useRelayraStore() {
       time: string;
       thumbnail?: string;
       fromDraftId?: string;
+      labels?: string[];
+      firstComment?: string;
+      recurrence?: RecurrenceRule;
     }) => {
       const existing = stateRef.current.projects.find((p) => p.id === payload.projectId);
       if (!existing) {
@@ -698,9 +711,14 @@ export function useRelayraStore() {
         const skippedPlatforms: Platform[] = [];
         const disconnectedSelected: Platform[] = [];
 
+        const occurrences = payload.recurrence ? Math.min(12, Math.max(1, payload.recurrence.occurrences)) : 1;
+        const intervalDays = payload.recurrence?.frequency === 'weekly' ? 7 : 1;
+        for (let occ = 0; occ < occurrences; occ++) {
+        const occDate = new Date(dt); occDate.setDate(occDate.getDate() + occ * intervalDays);
+        const occKey = occ === 0 ? packageKey : `${packageKey}:${formatDateKey(occDate)}`;
         payload.platforms.forEach((platform) => {
           const exists = prev.posts.some(
-            (p) => p.packageKey === packageKey && p.platform === platform
+            (p) => p.packageKey === occKey && p.platform === platform
           );
           if (exists) {
             skippedPlatforms.push(platform);
@@ -712,7 +730,7 @@ export function useRelayraStore() {
           }
           created.push({
             id: `manual-${Date.now()}-${platform}-${Math.random().toString(36).slice(2, 5)}`,
-            packageKey,
+            packageKey: occKey,
             projectId: project.id,
             projectName: project.name,
             videoNumber: project.nextVideoNumber,
@@ -721,14 +739,18 @@ export function useRelayraStore() {
             caption: payload.caption.trim(),
             platform,
             platforms: [platform],
-            scheduledFor: dt.toISOString(),
-            dateKey: formatDateKey(dt),
+            scheduledFor: occDate.toISOString(),
+            dateKey: formatDateKey(occDate),
             timeSlot: payload.time,
             status: 'scheduled',
             thumbnail: payload.thumbnail || project.thumbnail,
             source: 'manual',
+            labels: payload.labels || [],
+            firstComment: payload.firstComment?.trim() || undefined,
+            recurrence: payload.recurrence,
           });
         });
+        }
 
         if (created.length === 0) {
           pushToast(
@@ -793,6 +815,8 @@ export function useRelayraStore() {
       date: string;
       time: string;
       thumbnail?: string;
+      labels?: string[];
+      firstComment?: string;
     }) => {
       setState((prev) => {
         const project = prev.projects.find((p) => p.id === payload.projectId) ?? prev.projects[0];
@@ -807,6 +831,8 @@ export function useRelayraStore() {
           time: payload.time,
           thumbnail: payload.thumbnail || project.thumbnail,
           updatedAt: 'Saved just now',
+          labels: payload.labels || [],
+          firstComment: payload.firstComment?.trim() || undefined,
         };
         const exists = prev.drafts.some((d) => d.id === draft.id);
         const nextDrafts = exists
@@ -1555,6 +1581,24 @@ export function useRelayraStore() {
     [pushToast]
   );
 
+
+  const uid=(pre:string)=>`${pre}-${Date.now()}-${Math.random().toString(36).slice(2,6)}`;
+  const saveIdea=useCallback((v:any)=>{ if(!v.title?.trim())return; setState(prev=>{const item={id:v.id||uid('idea'),workspaceId:prev.activeWorkspaceId,projectId:v.projectId||undefined,title:v.title.trim(),notes:v.notes||'',status:v.status||'idea',labels:v.labels||[],createdAt:v.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()}; return {...prev,ideas:prev.ideas.some(i=>i.id===item.id)?prev.ideas.map(i=>i.id===item.id?item:i):[item,...prev.ideas]};}); pushToast('Idea saved',undefined,'info');},[pushToast]);
+  const deleteIdea=useCallback((id:string)=>setState(prev=>({...prev,ideas:prev.ideas.filter(i=>i.id!==id)})),[]);
+  const saveSignature=useCallback((name:string,text:string)=>{if(name.trim()&&text.trim())setState(prev=>({...prev,signatures:[{id:uid('sig'),workspaceId:prev.activeWorkspaceId,name:name.trim(),text:text.trim()},...prev.signatures]}));},[]);
+  const deleteSignature=useCallback((id:string)=>setState(prev=>({...prev,signatures:prev.signatures.filter(i=>i.id!==id)})),[]);
+  const saveHashtagGroup=useCallback((name:string,hashtags:string)=>{if(name.trim()&&hashtags.trim())setState(prev=>({...prev,hashtagGroups:[{id:uid('hash'),workspaceId:prev.activeWorkspaceId,name:name.trim(),hashtags:hashtags.trim()},...prev.hashtagGroups]}));},[]);
+  const deleteHashtagGroup=useCallback((id:string)=>setState(prev=>({...prev,hashtagGroups:prev.hashtagGroups.filter(i=>i.id!==id)})),[]);
+  const saveLabel=useCallback((name:string,color:string)=>{if(name.trim())setState(prev=>prev.labels.some(l=>l.workspaceId===prev.activeWorkspaceId&&l.name.toLowerCase()===name.trim().toLowerCase())?prev:{...prev,labels:[{id:uid('label'),workspaceId:prev.activeWorkspaceId,name:name.trim(),color},...prev.labels]});},[]);
+  const deleteLabel=useCallback((id:string)=>setState(prev=>({...prev,labels:prev.labels.filter(i=>i.id!==id)})),[]);
+  const saveBrandVoice=useCallback((v:any)=>{if(!v.name?.trim())return; setState(prev=>{const item={id:v.id||uid('voice'),workspaceId:prev.activeWorkspaceId,name:v.name.trim(),tone:v.tone||'',audience:v.audience||'',doList:v.doList||'',dontList:v.dontList||'',sampleCaption:v.sampleCaption||''}; return {...prev,brandVoices:prev.brandVoices.some(i=>i.id===item.id)?prev.brandVoices.map(i=>i.id===item.id?item:i):[item,...prev.brandVoices]};}); pushToast('Brand voice saved',undefined,'info');},[pushToast]);
+  const deleteBrandVoice=useCallback((id:string)=>setState(prev=>({...prev,brandVoices:prev.brandVoices.filter(i=>i.id!==id)})),[]);
+  const saveMediaAlbum=useCallback((name:string)=>{if(name.trim())setState(prev=>({...prev,mediaAlbums:[{id:uid('album'),workspaceId:prev.activeWorkspaceId,name:name.trim(),items:[],createdAt:new Date().toISOString()},...prev.mediaAlbums]}));},[]);
+  const deleteMediaAlbum=useCallback((id:string)=>setState(prev=>({...prev,mediaAlbums:prev.mediaAlbums.filter(i=>i.id!==id)})),[]);
+  const addAlbumItem=useCallback((albumId:string,name:string,url:string,kind:any)=>{if(name.trim()&&url.trim())setState(prev=>({...prev,mediaAlbums:prev.mediaAlbums.map(a=>a.id===albumId?{...a,items:[{id:uid('media'),name:name.trim(),url:url.trim(),kind,addedAt:new Date().toISOString()},...a.items]}:a)}));},[]);
+  const deleteAlbumItem=useCallback((albumId:string,itemId:string)=>setState(prev=>({...prev,mediaAlbums:prev.mediaAlbums.map(a=>a.id===albumId?{...a,items:a.items.filter(i=>i.id!==itemId)}:a)})),[]);
+  const setWorkspacePostingTimes=useCallback((times:string[])=>{const clean=[...new Set(times.filter(isValidTime))].sort(); setState(prev=>({...prev,workspaces:prev.workspaces.map(w=>w.id===prev.activeWorkspaceId?{...w,defaultPostingTimes:clean}:w)})); pushToast('Default posting times saved',clean.join(', ')||'Cleared','info');},[pushToast]);
+
   const completeOnboarding = useCallback(() => {
     setState((prev) => ({ ...prev, onboardingCompleted: true }));
   }, []);
@@ -2139,6 +2183,7 @@ export function useRelayraStore() {
     authenticateWithGoogle,
     signOutUser,
     completeOnboarding,
+    saveIdea, deleteIdea, saveSignature, deleteSignature, saveHashtagGroup, deleteHashtagGroup, saveLabel, deleteLabel, saveBrandVoice, deleteBrandVoice, saveMediaAlbum, deleteMediaAlbum, addAlbumItem, deleteAlbumItem, setWorkspacePostingTimes,
     resetDemoData,
     loadDemoWorkspace,
   };
