@@ -93,6 +93,8 @@ export interface Project {
   defaultCaptionFooter: string;
   timezone: string;
   channelBindings?: ChannelBindings;
+  autoDetect?: boolean;
+  requireApproval?: boolean;
 }
 
 export interface QueuedPost {

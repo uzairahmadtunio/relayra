@@ -112,6 +112,7 @@ export default function App() {
   }, [view, state.isDemo, state.user.isAuthenticated]);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('workspace');
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
   const [composerInitialDate, setComposerInitialDate] = useState<string | undefined>(undefined);
   const [visitedViews, setVisitedViews] = useState<Set<AppView>>(() => new Set());
   const [viewLoading, setViewLoading] = useState(true);
@@ -166,6 +167,19 @@ export default function App() {
     () => state.drafts.filter((d) => wsProjectIds.has(d.projectId)),
     [state.drafts, wsProjectIds]
   );
+
+  // Global project switcher scope (reset if project/workspace changes away)
+  const effectiveProjectId =
+    selectedProjectId !== 'all' && wsProjects.some((p) => p.id === selectedProjectId)
+      ? selectedProjectId
+      : 'all';
+  const inScope = (projectId: string) => effectiveProjectId === 'all' || projectId === effectiveProjectId;
+  const scopedProjects = wsProjects.filter((p) => inScope(p.id));
+  const scopedPosts = wsPosts.filter((p) => inScope(p.projectId));
+  const scopedInbox = wsInbox.filter((i) => inScope(i.projectId));
+  const scopedFolders = wsFolders.filter((f) => inScope(f.projectId));
+  const scopedDetections = wsDetections.filter((d) => inScope(d.projectId));
+  const scopedDrafts = wsDrafts.filter((d) => inScope(d.projectId));
 
   const failedCount = wsPosts.filter((p) => p.status === 'failed').length;
   const attentionCount = wsInbox.filter(
@@ -234,7 +248,7 @@ export default function App() {
         user={state.user}
         workspaces={state.workspaces}
         activeWorkspaceId={state.activeWorkspaceId}
-        onSwitchWorkspace={switchWorkspace}
+        onSwitchWorkspace={(id) => { setSelectedProjectId('all'); switchWorkspace(id); }}
         onCreateWorkspace={createWorkspace}
         onRenameWorkspace={renameWorkspace}
         billing={state.billing}
@@ -247,6 +261,8 @@ export default function App() {
         failedCount={failedCount}
         attentionCount={attentionCount}
         onPublishDuePost={publishDuePost}
+        selectedProjectId={effectiveProjectId}
+        onSelectProject={setSelectedProjectId}
         isDemo={Boolean(state.isDemo)}
       >
         {viewLoading ? (
@@ -256,9 +272,9 @@ export default function App() {
             {view === 'dashboard' && (
               <DashboardView
                 user={state.user}
-                projects={wsProjects}
-                posts={wsPosts}
-                inbox={wsInbox}
+                projects={scopedProjects}
+                posts={scopedPosts}
+                inbox={scopedInbox}
                 activities={state.activities}
                 onNavigate={setView}
                 onOpenNewProject={() => setWizardOpen(true)}
@@ -278,9 +294,10 @@ export default function App() {
 
             {view === 'library' && (
               <ContentLibraryView
-                packages={wsInbox}
+                packages={scopedInbox}
                 projects={wsProjects}
-                posts={wsPosts}
+                posts={scopedPosts}
+                drafts={scopedDrafts}
                 onOpenAutomation={() => setView('automation')}
                 onOpenComposer={() => {
                   setComposerInitialDate(undefined);
@@ -309,8 +326,8 @@ export default function App() {
                 </div>
               ) : (
                 <ComposerView
-                  projects={wsProjects}
-                  drafts={wsDrafts}
+                  projects={scopedProjects}
+                  drafts={scopedDrafts}
                   initialDate={composerInitialDate}
                   onSchedulePost={createManualPost}
                   onSaveDraft={saveDraft}
@@ -323,7 +340,7 @@ export default function App() {
 
             {view === 'calendar' && (
               <CalendarView
-                posts={wsPosts}
+                posts={scopedPosts}
                 projects={wsProjects}
                 onOpenComposerForDate={openComposerForDate}
                 onRetry={retryPost}
@@ -332,7 +349,7 @@ export default function App() {
 
             {view === 'queue' && (
               <QueueView
-                posts={wsPosts}
+                posts={scopedPosts}
                 projects={wsProjects}
                 integrations={state.integrations}
                 onRetry={retryPost}
@@ -347,17 +364,17 @@ export default function App() {
             )}
 
             {view === 'analytics' && (
-              <AnalyticsView posts={wsPosts} activities={state.activities} />
+              <AnalyticsView posts={scopedPosts} activities={state.activities} />
             )}
 
             {view === 'automation' && (
               <AutomationView
-                projects={wsProjects}
+                projects={scopedProjects}
                 automation={state.automation}
                 rules={state.automationRules}
-                folders={wsFolders}
-                detections={wsDetections}
-                inbox={wsInbox}
+                folders={scopedFolders}
+                detections={scopedDetections}
+                inbox={scopedInbox}
                 onUpdateAutomation={updateAutomation}
                 onToggleRule={toggleAutomationRule}
                 onRunScan={runDriveScan}
@@ -381,6 +398,7 @@ export default function App() {
 
             {view === 'integrations' && (
               <IntegrationsView
+                projects={wsProjects}
                 workspaceId={state.activeWorkspaceId}
                 integrations={state.integrations}
                 onToggleIntegration={toggleIntegration}
@@ -412,6 +430,8 @@ export default function App() {
       </AppShell>
 
       <CreateProjectWizardModal
+        projects={wsProjects}
+        workspaceId={state.activeWorkspaceId}
         open={wizardOpen}
         onClose={() => setWizardOpen(false)}
         onCreate={(payload) => {
