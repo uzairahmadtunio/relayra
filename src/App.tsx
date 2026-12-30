@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from './components/AppShell';
 import { AnalyticsView } from './components/AnalyticsView';
 import { AuthScreen } from './components/AuthScreen';
@@ -111,6 +111,14 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Deep-link target captured before any auth bounce, so sign-in returns
+  // to e.g. #/queue instead of always landing on the dashboard.
+  const pendingViewRef = useRef<AppView | null>(null);
+  // Until the server-session check settles, a fresh load of a protected
+  // deep link must not bounce to auth: local state may say signed-out
+  // while the Google session cookie is still being restored.
+  const [sessionCheckDone, setSessionCheckDone] = useState(false);
+
   // Continue with Google return / persistent session: verify the server
   // session cookie once on load. Sign-out clears it server-side, so this
   // never resurrects a signed-out session.
@@ -120,34 +128,53 @@ export default function App() {
     if (auth) {
       params.delete('auth');
       const qs = params.toString();
-      window.history.replaceState(null, '', qs ? `/?${qs}` : '/');
+      // Preserve the hash: dropping it here lost deep links on reload.
+      window.history.replaceState(null, '', `${qs ? `/?${qs}` : '/'}${window.location.hash}`);
     }
     if (auth === 'error') {
       pushToast('Google sign-in failed', 'Please try again, or use email and password.', 'error');
+      setSessionCheckDone(true);
       setView('auth');
       return;
     }
-    if (state.isDemo) return;
+    if (state.isDemo) {
+      setSessionCheckDone(true);
+      return;
+    }
     let cancelled = false;
     fetch('/api/auth/google/session')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (cancelled || !data?.authenticated || !data.email) return;
+        if (cancelled) return;
+        if (!data?.authenticated || !data.email) return;
         authenticateWithGoogle({ name: data.name || '', email: data.email, picture: data.picture });
-        setView('dashboard');
+        // Respect the deep link the user loaded/navigated to; only fall
+        // back to the dashboard when there is no protected target.
+        const target = viewFromHash();
+        if (target && target !== 'landing' && target !== 'auth') {
+          setViewState(target);
+        } else if (!target || target === 'auth') {
+          setView('dashboard');
+        }
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setSessionCheckDone(true);
+      });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Persistent sign-out: protected views are unreachable while signed out,
-  // including after a reload or via landing "Get Started".
+  // including after a reload or via landing "Get Started". Waits for the
+  // session check so a restored Google session keeps its deep link.
   useEffect(() => {
+    if (!sessionCheckDone) return;
     if (view !== 'landing' && view !== 'auth' && !state.isDemo && !state.user.isAuthenticated) {
+      pendingViewRef.current = view;
       setView('auth');
     }
-  }, [view, state.isDemo, state.user.isAuthenticated]);
+  }, [view, state.isDemo, state.user.isAuthenticated, sessionCheckDone]);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
   const [composerInitialDate, setComposerInitialDate] = useState<string | undefined>(undefined);
@@ -283,7 +310,7 @@ export default function App() {
           onBack={() => setView('landing')}
           onToast={pushToast}
           onAuthenticate={authenticateLocalUser}
-          onSuccess={() => setView('dashboard')}
+          onSuccess={() => setView(pendingViewRef.current ?? 'dashboard')}
         />
         <ToastViewport toasts={toasts} onDismiss={dismissToast} />
       </>
