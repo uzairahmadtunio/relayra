@@ -56,6 +56,14 @@ export function StatusIndicator({ status }: { status: PostStatus }) {
       label: 'Draft',
       cls: 'text-slate-600 bg-slate-50 border border-slate-200/70',
     },
+    paused: {
+      label: 'Paused',
+      cls: 'text-amber-800 bg-amber-50 border border-amber-200/80',
+    },
+    skipped: {
+      label: 'Skipped',
+      cls: 'text-slate-500 bg-slate-100 border border-slate-200/80 line-through',
+    },
   };
   const cfg = styles[status];
   return (

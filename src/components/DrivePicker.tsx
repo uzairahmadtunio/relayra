@@ -50,7 +50,7 @@ export function DrivePicker({
     configured: boolean;
     connected: boolean;
     pages?: { id: string; name: string }[];
-    instagram?: { id: string; username: string | null; pageName: string }[];
+    instagram?: { id: string; username: string | null; pageId?: string; pageName: string }[];
   } | null>(null);
   const [pageId, setPageId] = useState('');
   const conns = useConnections();
@@ -155,11 +155,39 @@ export function DrivePicker({
   };
 
   const igLinked = Boolean(meta?.instagram?.length);
+  const igAccount = meta?.instagram?.find((i) => i.id === project?.channelBindings?.instagram?.igId) || meta?.instagram?.[0];
   const igReason = !meta?.connected
     ? 'Instagram: connect Meta in Integrations first'
     : !igLinked
-      ? 'Instagram: no IG account is linked to a Page'
-      : 'Instagram: needs a public video URL; a private Drive file cannot be sent directly';
+      ? 'Instagram: no IG account is linked to a Page — link a Business/Creator IG to your Facebook Page, then reconnect Meta'
+      : `Instagram: publish to @${igAccount?.username || 'linked account'} via a temporary secure stream (Drive file stays private)`;
+
+  const publishInstagram = async (set: ScanSet) => {
+    if (!set.video || !igAccount) return;
+    const title = (set.captionText || '').split('\n')[0].trim() || set.video.name.replace(/\.[^.]+$/, '');
+    if (!window.confirm(`Publish "${title}" to Instagram @${igAccount.username || ''}? The Drive file stays private; Instagram fetches it through a temporary secure link.`)) return;
+    setPublishing(`instagram-${set.number}`); setMessage('');
+    try {
+      const r = await fetch('/api/meta/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platform: 'instagram',
+          igId: igAccount.id,
+          connectionId: metaConnectionId || project?.channelBindings?.instagram?.connectionId || undefined,
+          driveConnectionId: effectiveDriveConnectionId || undefined,
+          driveFileId: set.video.id,
+          caption: set.captionText || '',
+          title,
+        }),
+      });
+      const data = await r.json().catch(() => null);
+      if (!r.ok && r.status !== 202) throw new Error(data?.message || 'Instagram publish failed.');
+      setMessage(data?.url ? `Published to Instagram: ${data.url}` : (data?.message || 'Instagram is processing the video.'));
+    } catch (e: any) {
+      setMessage(e.message || 'Instagram publish failed.');
+    } finally { setPublishing(null); }
+  };
 
   return (
     <div className="card-surface overflow-hidden">
@@ -259,8 +287,10 @@ export function DrivePicker({
                         <CalendarClock className="w-3.5 h-3.5" />
                         FB Schedule
                       </button>
-                      <button type="button" disabled title={igReason} aria-label={igReason} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-400 text-[11px] font-semibold cursor-not-allowed">
-                        <Upload className="w-3.5 h-3.5" />
+                      <button type="button" disabled={!set.video || !igLinked || publishing !== null} title={igReason} aria-label={igReason}
+                        onClick={() => publishInstagram(set)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#F58529] to-[#DD2A7B] text-white text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
+                        {publishing === `instagram-${set.number}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                         Instagram
                       </button>
                     </div>

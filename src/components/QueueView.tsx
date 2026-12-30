@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { CheckCircle2, FolderSync, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { CheckCircle2, Clock3, FolderSync, Pause, Pencil, Play, Plus, RotateCcw, Search, SkipForward, Trash2 } from 'lucide-react';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { MediaThumbnail, StatusIndicator } from './UiPrimitives';
 import type { IntegrationItem, Platform, Project, QueuedPost } from '../types';
 import { destinationLabel } from './projectGuards';
 
-type QueueTab = 'all' | 'scheduled' | 'publishing' | 'failed' | 'published';
+type QueueTab = 'all' | 'scheduled' | 'paused' | 'publishing' | 'failed' | 'published' | 'skipped';
 
 export function QueueView({
   posts,
@@ -14,6 +14,8 @@ export function QueueView({
   onMarkPublished,
   onRetry,
   onDelete,
+  onUpdatePost,
+  onSetPostStatus,
   onOpenComposer,
   onOpenAutomation,
 }: {
@@ -23,6 +25,8 @@ export function QueueView({
   onMarkPublished: (id: string) => void;
   onRetry: (id: string) => void;
   onDelete: (id: string) => void;
+  onUpdatePost?: (id: string, updates: { title?: string; caption?: string; dateKey?: string; timeSlot?: string }) => boolean;
+  onSetPostStatus?: (id: string, status: 'paused' | 'skipped' | 'scheduled') => void;
   onOpenComposer: () => void;
   onOpenAutomation: () => void;
 }) {
@@ -30,10 +34,32 @@ export function QueueView({
   const [projectFilter, setProjectFilter] = useState<string>('all');
   const [platformFilter, setPlatformFilter] = useState<Platform | 'all'>('all');
   const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState<QueuedPost | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editCaption, setEditCaption] = useState('');
+  const [editDate, setEditDate] = useState('');
+  const [editTime, setEditTime] = useState('');
+  const [editError, setEditError] = useState('');
+  const openEdit = (post: QueuedPost) => {
+    setEditing(post); setEditTitle(post.title); setEditCaption(post.caption || '');
+    setEditDate(post.dateKey); setEditTime(post.timeSlot); setEditError('');
+  };
+  const saveEdit = () => {
+    if (!editing || !onUpdatePost) return;
+    if (!editTitle.trim()) { setEditError('Title is required.'); return; }
+    const dt = new Date(`${editDate}T${editTime}`);
+    if (!editDate || !editTime || Number.isNaN(dt.getTime()) || dt.getTime() <= Date.now()) {
+      setEditError('Choose a future date and time.'); return;
+    }
+    if (onUpdatePost(editing.id, { title: editTitle, caption: editCaption, dateKey: editDate, timeSlot: editTime })) setEditing(null);
+    else setEditError('This entry can no longer be edited.');
+  };
 
   const counts = {
     all: posts.length,
     scheduled: posts.filter((p) => p.status === 'scheduled').length,
+    paused: posts.filter((p) => p.status === 'paused').length,
+    skipped: posts.filter((p) => p.status === 'skipped').length,
     publishing: posts.filter((p) => p.status === 'publishing').length,
     failed: posts.filter((p) => p.status === 'failed').length,
     published: posts.filter((p) => p.status === 'published').length,
@@ -90,14 +116,21 @@ export function QueueView({
         </div>
       </div>
 
+      <p className="flex items-start gap-2 text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+        <Clock3 className="w-4 h-4 shrink-0 mt-0.5" />
+        <span><strong>Timing note:</strong> with RELAYRA open, due posts publish at their exact minute. If the browser is closed, the free-plan server check runs once a day (08:00 PKT), so a post can publish later than its scheduled time — never earlier, and paused/skipped entries never publish.</span>
+      </p>
+
       {/* Status Tabs */}
       <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
         {([
           { id: 'all', label: 'All' },
           { id: 'scheduled', label: 'Scheduled' },
+          { id: 'paused', label: 'Paused' },
           { id: 'publishing', label: 'Publishing' },
           { id: 'failed', label: 'Failed' },
           { id: 'published', label: 'Published' },
+          { id: 'skipped', label: 'Skipped' },
         ] as { id: QueueTab; label: string }[]).map((item) => (
           <button
             key={item.id}
@@ -274,6 +307,30 @@ export function QueueView({
                               Retry
                             </button>
                           )}
+                          {(post.status === 'scheduled' || post.status === 'paused' || post.status === 'failed') && (
+                            <button type="button" onClick={() => openEdit(post)} aria-label={`Edit ${post.title}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#0A1128] min-h-[34px]">
+                              <Pencil className="w-3.5 h-3.5" /> Edit
+                            </button>
+                          )}
+                          {post.status === 'scheduled' && onSetPostStatus && (
+                            <button type="button" onClick={() => onSetPostStatus(post.id, 'paused')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-amber-800 min-h-[34px]">
+                              <Pause className="w-3.5 h-3.5" /> Pause
+                            </button>
+                          )}
+                          {(post.status === 'paused' || post.status === 'skipped') && onSetPostStatus && (
+                            <button type="button" onClick={() => onSetPostStatus(post.id, 'scheduled')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#16C784]/40 bg-[#E8F9F2] hover:bg-[#d5f4e6] text-xs font-semibold text-[#0F9D68] min-h-[34px]">
+                              <Play className="w-3.5 h-3.5" /> Resume
+                            </button>
+                          )}
+                          {(post.status === 'scheduled' || post.status === 'paused') && onSetPostStatus && (
+                            <button type="button" onClick={() => { if (window.confirm(`Skip "${post.title}"? It will not publish. You can resume it later from the Skipped tab.`)) onSetPostStatus(post.id, 'skipped'); }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#475569] min-h-[34px]">
+                              <SkipForward className="w-3.5 h-3.5" /> Skip
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onDelete(post.id)}
@@ -292,6 +349,34 @@ export function QueueView({
           </div>
         )}
       </div>
+
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-3" role="dialog" aria-modal="true" aria-label="Edit queue entry">
+          <div className="bg-white rounded-2xl w-full max-w-lg p-5 space-y-3 max-h-[92dvh] overflow-y-auto">
+            <h2 className="font-display text-lg font-bold text-[#0A1128]">Edit queue entry</h2>
+            <p className="text-xs text-[#64748B]">{editing.projectName} → {PLATFORM_META[editing.platform].label}. Calendar and Library update from this same entry.</p>
+            <label className="block text-xs font-semibold text-[#334155]">Title
+              <input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className="mt-1 w-full rounded-lg border border-[#E6EBF1] px-3 py-2 text-sm min-h-[42px]" />
+            </label>
+            <label className="block text-xs font-semibold text-[#334155]">Caption
+              <textarea value={editCaption} onChange={(e) => setEditCaption(e.target.value)} rows={4} className="mt-1 w-full rounded-lg border border-[#E6EBF1] px-3 py-2 text-sm" />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs font-semibold text-[#334155]">Date
+                <input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} className="mt-1 w-full rounded-lg border border-[#E6EBF1] px-3 py-2 text-sm min-h-[42px]" />
+              </label>
+              <label className="block text-xs font-semibold text-[#334155]">Time
+                <input type="time" value={editTime} onChange={(e) => setEditTime(e.target.value)} className="mt-1 w-full rounded-lg border border-[#E6EBF1] px-3 py-2 text-sm min-h-[42px]" />
+              </label>
+            </div>
+            {editError && <p className="text-xs text-red-600">{editError}</p>}
+            <div className="flex gap-2 justify-end pt-1">
+              <button type="button" onClick={() => setEditing(null)} className="px-4 py-2.5 rounded-lg border border-[#E6EBF1] text-xs font-semibold min-h-[42px]">Cancel</button>
+              <button type="button" onClick={saveEdit} className="px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold min-h-[42px]">Save changes</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

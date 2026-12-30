@@ -86,7 +86,7 @@ export function AnalyticsView({
     {
       key: 'views',
       label: 'Views',
-      value: posts.reduce((sum, p) => sum + (p.views || 0), 0).toLocaleString(),
+      value: '—',
       tag: 'Not connected',
       isSample: true,
       note: 'Connect platform insights APIs for live views',
@@ -94,7 +94,7 @@ export function AnalyticsView({
     {
       key: 'engagement',
       label: 'Engagement',
-      value: posts.reduce((sum, p) => sum + (p.engagement || 0), 0).toLocaleString(),
+      value: '—',
       tag: 'Not connected',
       isSample: true,
       note: 'Connect platform insights APIs for likes, saves & shares',
@@ -119,7 +119,7 @@ export function AnalyticsView({
           </h1>
           <p className="text-sm text-[#64748B] mt-1">
             Queue volume is live from your workspace; audience views and engagement are clearly
-            shown as zero until platform insights APIs are connected.
+            shown as “—” (not zero) until platform insights APIs are connected — zero would be a fake measurement.
           </p>
         </div>
 
@@ -296,6 +296,32 @@ export function AnalyticsView({
           </div>
         </div>
       </div>
+
+      {/* Per-platform insights: honest placeholders, no invented numbers */}
+      <section className="card-surface p-6" aria-label="Platform insights status">
+        <h2 className="font-display text-lg font-bold text-[#0A1128]">Platform insights</h2>
+        <p className="text-xs text-[#64748B] mt-0.5 mb-4">Views, watch time and engagement per platform appear here only after that platform's insights API is connected and approved. Until then each platform shows its real queue count and “—” for audience metrics.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {PLATFORMS.map((pl) => {
+            const queued = posts.filter((p) => p.platform === pl && p.status === 'scheduled').length;
+            const published = posts.filter((p) => p.platform === pl && p.status === 'published').length;
+            return (
+              <div key={pl} className="rounded-xl border border-[#E6EBF1] bg-[#F8FAFC] p-4">
+                <p className="inline-flex items-center gap-2 text-sm font-semibold text-[#0A1128]">
+                  <PlatformIcon platform={pl} className={`w-4 h-4 ${PLATFORM_META[pl].iconColor}`} /> {PLATFORM_META[pl].label}
+                </p>
+                <dl className="mt-3 space-y-1 text-xs text-[#475569]">
+                  <div className="flex justify-between"><dt>Queued in Relayra</dt><dd className="font-semibold text-[#0A1128] tabular-nums">{queued}</dd></div>
+                  <div className="flex justify-between"><dt>Published via Relayra</dt><dd className="font-semibold text-[#0A1128] tabular-nums">{published}</dd></div>
+                  <div className="flex justify-between"><dt>Views</dt><dd className="font-semibold">—</dd></div>
+                  <div className="flex justify-between"><dt>Engagement</dt><dd className="font-semibold">—</dd></div>
+                </dl>
+                <p className="mt-3 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">Insights not connected</p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

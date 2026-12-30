@@ -80,6 +80,7 @@ export function CalendarView({
     upcoming: visiblePosts.filter((post) => post.status === 'scheduled').length,
     publishing: visiblePosts.filter((post) => post.status === 'publishing').length,
     published: visiblePosts.filter((post) => post.status === 'published').length,
+    paused: visiblePosts.filter((post) => post.status === 'paused').length,
   };
 
   const shiftMonth = (delta: number) => {
@@ -94,7 +95,7 @@ export function CalendarView({
             Editorial Calendar &amp; Publishing Queue
           </h1>
           <p className="text-sm text-[#64748B] mt-1">
-            Plan, schedule and track your content. Click any day to inspect its posts.
+            Plan, schedule and track your content. Click any day to inspect its posts. Times are exact while RELAYRA is open; with the browser closed the free-plan daily server check (08:00 PKT) can publish later than the slot.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
