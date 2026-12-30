@@ -1,6 +1,9 @@
-import { metaConfigured, readMetaCookie, sendJson } from '../_meta.js';
+import { metaConfigured, readMetaCookie, readMetaConnections, sendJson } from '../_meta.js';
+import { validConnectionId } from '../_connections.js';
 import { getGoogleAuth, isDriveId, requireSameOrigin, safeMessage } from '../_google.js';
 import { publishFacebook, publishInstagram } from '../_publish.js';
+import { mediaTokenConfigured, mediaUrlFor } from '../_media-token.js';
+import { googleAccessFromStored, workspaceFromReq } from '../_tokens.js';
 
 // POST { platform, pageId?/igId?, driveFileId?, videoUrl?, caption?, title?, containerId? }
 // Engine: api/_publish.js (shared with cron). Target Page/IG resolved only
@@ -32,7 +35,19 @@ export default async function handler(req, res) {
         'Meta app abhi setup nahi hua. META_APP_ID aur META_APP_SECRET dalne ke baad Facebook/Instagram publish hoga.',
     });
   }
-  const data = readMetaCookie(req);
+  const body0 = req.body || {};
+  const wantedConnection = validConnectionId(body0.connectionId || '') || undefined;
+  // Search the selected Meta login first; without one, find whichever
+  // connected login owns the Page/IG (multi-account friendly).
+  let data = readMetaCookie(req, wantedConnection);
+  if (!wantedConnection && data) {
+    const all = Object.values(readMetaConnections(req).connections);
+    const owner = all.find((c) =>
+      (body0.pageId && (c.pages || []).some((p) => String(p.id) === String(body0.pageId))) ||
+      (body0.igId && (c.pages || []).some((p) => p.instagram && String(p.instagram.id) === String(body0.igId)))
+    );
+    if (owner) data = owner;
+  }
   if (!data || !data.userToken || !Array.isArray(data.pages)) {
     return sendJson(res, 401, {
       error: 'not_connected',
@@ -127,7 +142,7 @@ export default async function handler(req, res) {
           message: 'videoUrl ya driveFileId mein se ek lazmi hai.',
         });
       }
-      const google = driveFileId && !videoUrl ? await getGoogleAuth(req, res) : null;
+      const google = driveFileId && !videoUrl ? await getGoogleAuth(req, res, validConnectionId(req.body?.driveConnectionId || '') || undefined) : null;
       const fb = await publishFacebook({
         page, videoUrl, driveFileId,
         googleAccessToken: google?.accessToken,
@@ -146,18 +161,43 @@ export default async function handler(req, res) {
       });
     }
 
-    // Instagram
-    if (!containerId && !videoUrl) {
+    // Instagram: public videoUrl, OR a private Drive file via a temporary
+    // signed RELAYRA stream URL (30 min, Drive permissions unchanged).
+    let igVideoUrl = videoUrl;
+    if (!containerId && !igVideoUrl && driveFileId) {
+      const driveConnectionId = validConnectionId(req.body?.driveConnectionId || '') || undefined;
+      const google = await getGoogleAuth(req, res, driveConnectionId);
+      if (!google?.accessToken) {
+        return sendJson(res, 401, {
+          error: 'google_not_connected',
+          message: 'Instagram publish ke liye Drive wala Google account connect karein.',
+        });
+      }
+      if (!mediaTokenConfigured()) {
+        return sendJson(res, 503, {
+          error: 'media_url_not_configured',
+          message: 'Temporary media URL ke liye server secret configured nahi hai.',
+        });
+      }
+      const workspaceId = workspaceFromReq(req);
+      const stored = await googleAccessFromStored(workspaceId, driveConnectionId);
+      if (!stored?.accessToken) {
+        return sendJson(res, 409, {
+          error: 'google_reconnect_required',
+          message: 'Google account ek dafa Integrations se dobara Connect karein taake Instagram ke liye temporary secure stream ban sake. Drive file public nahi hogi.',
+        });
+      }
+      igVideoUrl = mediaUrlFor(req, { fileId: driveFileId, workspaceId, connectionId: driveConnectionId || '' });
+    }
+    if (!containerId && !igVideoUrl) {
       return sendJson(res, 400, {
         error: 'video_url_required',
-        message: driveFileId
-          ? 'Instagram ko public video_url chahiye; private Drive file seedha nahi ja sakti. Public URL dein ya pehle Facebook/YouTube par publish karein.'
-          : 'Instagram ke liye public videoUrl lazmi hai.',
+        message: 'Instagram ke liye public videoUrl ya connected Drive file lazmi hai.',
       });
     }
     const result = await publishInstagram({ page,
       igId: String(igId),
-      videoUrl,
+      videoUrl: igVideoUrl,
       caption: cleanCaption,
       containerId: containerId ? String(containerId) : null,
     });
