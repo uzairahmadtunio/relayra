@@ -129,9 +129,25 @@ function loadState(): RelayraState {
         weeklyDigest: false,
         inboxApprovals: true,
       },
-      notificationItems: Array.isArray(parsed.notificationItems)
+      // Legacy items predate scoping: pin them to the workspace that was
+      // active when saved so they cannot leak into other workspaces.
+      activities: (Array.isArray(parsed.activities) ? parsed.activities : []).map((a: any) => ({
+        ...a,
+        workspaceId: a.workspaceId || activeWorkspaceId,
+        projectId:
+          a.projectId ||
+          parsed.projects.find((pr: any) => `${a.target} ${a.action}`.includes(pr.name))?.id,
+      })),
+      notificationItems: (Array.isArray(parsed.notificationItems)
         ? parsed.notificationItems
-        : [],
+        : []
+      ).map((n: any) => ({
+        ...n,
+        workspaceId: n.workspaceId || activeWorkspaceId,
+        projectId:
+          n.projectId ||
+          parsed.projects.find((pr: any) => `${n.title} ${n.detail}`.includes(pr.name))?.id,
+      })),
       onboardingCompleted:
         typeof parsed.onboardingCompleted === 'boolean' ? parsed.onboardingCompleted : false,
       projects: parsed.projects.map((p) => ({
@@ -175,8 +191,16 @@ function loadAccountState(email: string): RelayraState | null {
       folders: Array.isArray(parsed.folders) ? parsed.folders : [],
       detections: Array.isArray(parsed.detections) ? parsed.detections : [],
       team: Array.isArray(parsed.team) ? parsed.team : [],
-      activities: Array.isArray(parsed.activities) ? parsed.activities : [],
-      notificationItems: Array.isArray(parsed.notificationItems) ? parsed.notificationItems : [],
+      activities: (Array.isArray(parsed.activities) ? parsed.activities : []).map((a: any) => ({
+        ...a,
+        workspaceId: a.workspaceId || parsed.activeWorkspaceId,
+        projectId: a.projectId || parsed.projects.find((pr: any) => `${a.target} ${a.action}`.includes(pr.name))?.id,
+      })),
+      notificationItems: (Array.isArray(parsed.notificationItems) ? parsed.notificationItems : []).map((n: any) => ({
+        ...n,
+        workspaceId: n.workspaceId || parsed.activeWorkspaceId,
+        projectId: n.projectId || parsed.projects.find((pr: any) => `${n.title} ${n.detail}`.includes(pr.name))?.id,
+      })),
       isDemo: false,
     };
   } catch {
@@ -184,8 +208,43 @@ function loadAccountState(email: string): RelayraState | null {
   }
 }
 
+// Stamp newly created activity/notification items with the workspace (and
+// project, when the text names one) they belong to, so Recent Activity and
+// notifications never leak across workspaces or project filters.
+function stampScopedItems(prev: RelayraState, next: RelayraState): RelayraState {
+  const matchProject = (text: string) =>
+    [...next.projects]
+      .sort((a, b) => b.name.length - a.name.length)
+      .find((pr) => text.includes(pr.name))?.id;
+  const prevAct = new Set(prev.activities.map((a) => a.id));
+  const prevNotif = new Set(prev.notificationItems.map((n) => n.id));
+  let changed = false;
+  const activities = next.activities.map((a) => {
+    if (a.workspaceId || prevAct.has(a.id)) return a;
+    changed = true;
+    return { ...a, workspaceId: next.activeWorkspaceId, projectId: a.projectId || matchProject(`${a.target} ${a.action}`) };
+  });
+  const notificationItems = next.notificationItems.map((n) => {
+    if (n.workspaceId || prevNotif.has(n.id)) return n;
+    changed = true;
+    return { ...n, workspaceId: next.activeWorkspaceId, projectId: n.projectId || matchProject(`${n.title} ${n.detail}`) };
+  });
+  return changed ? { ...next, activities, notificationItems } : next;
+}
+
 export function useRelayraStore() {
-  const [state, setState] = useState<RelayraState>(() => loadState());
+  const [state, setStateRaw] = useState<RelayraState>(() => loadState());
+  const setState = useCallback(
+    (updater: RelayraState | ((prev: RelayraState) => RelayraState)) => {
+      setStateRaw((prev) => {
+        const next = typeof updater === 'function'
+          ? (updater as (p: RelayraState) => RelayraState)(prev)
+          : updater;
+        return next === prev ? next : stampScopedItems(prev, next);
+      });
+    },
+    []
+  );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const stateRef = useRef(state);
   stateRef.current = state;
