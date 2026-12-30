@@ -13,6 +13,7 @@ import type {
   TeamRole,
   ToastMessage,
 } from '../types';
+import { findDestinationConflicts, findDriveFolderConflict } from '../components/projectGuards';
 import {
   ASSETS,
   DEFAULT_WORKSPACE_ID,
@@ -155,6 +156,34 @@ function loadState(): RelayraState {
   }
 }
 
+// Per-account local isolation: each signed-in email keeps its own saved
+// workspace, so switching accounts never leaks or wipes another account.
+function accountStorageKey(email: string): string {
+  return `relayra_platform_state_v3:${email.trim().toLowerCase()}`;
+}
+function loadAccountState(email: string): RelayraState | null {
+  try {
+    const raw = window.localStorage.getItem(accountStorageKey(email));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as RelayraState;
+    if (!parsed || !Array.isArray(parsed.projects) || !Array.isArray(parsed.posts)) return null;
+    if ((parsed.user?.email || '').toLowerCase() !== email.trim().toLowerCase()) return null;
+    return {
+      ...parsed,
+      drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
+      inbox: Array.isArray(parsed.inbox) ? parsed.inbox : [],
+      folders: Array.isArray(parsed.folders) ? parsed.folders : [],
+      detections: Array.isArray(parsed.detections) ? parsed.detections : [],
+      team: Array.isArray(parsed.team) ? parsed.team : [],
+      activities: Array.isArray(parsed.activities) ? parsed.activities : [],
+      notificationItems: Array.isArray(parsed.notificationItems) ? parsed.notificationItems : [],
+      isDemo: false,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function useRelayraStore() {
   const [state, setState] = useState<RelayraState>(() => loadState());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -165,6 +194,9 @@ export function useRelayraStore() {
     if (state.isDemo) return; // demo never overwrites a real account's saved state
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (state.user.email) {
+        window.localStorage.setItem(accountStorageKey(state.user.email), JSON.stringify(state));
+      }
     } catch {
       // Ignore storage quota errors gracefully
     }
@@ -355,6 +387,22 @@ export function useRelayraStore() {
         }
         updates = { ...updates, postingTimes: validTimes };
       }
+      {
+        const cur = stateRef.current;
+        const existing = cur.projects.find((p) => p.id === projectId);
+        const wsProjects = cur.projects.filter((p) => (p.workspaceId || DEFAULT_WORKSPACE_ID) === (existing?.workspaceId || cur.activeWorkspaceId));
+        const nextBindings = updates.channelBindings ?? existing?.channelBindings;
+        const conflicts = findDestinationConflicts(wsProjects, nextBindings, projectId);
+        if (conflicts.length) {
+          pushToast('Destination already assigned', `${conflicts[0].targetLabel} already belongs to ${conflicts[0].otherProjectName}. One destination can serve one project — reassign it there first.`, 'warning');
+          return;
+        }
+        const driveConflict = findDriveFolderConflict(wsProjects, updates.driveFolder ?? existing?.driveFolder ?? '', nextBindings, projectId);
+        if (driveConflict) {
+          pushToast('Drive folder already used', `That folder is already monitored by ${driveConflict.name}. Choose a different folder for this project.`, 'warning');
+          return;
+        }
+      }
       setState((prev) => {
         const nextProjects = prev.projects.map((p) =>
           p.id === projectId ? { ...p, ...updates } : p
@@ -430,6 +478,11 @@ export function useRelayraStore() {
       postingTimes: string[];
       driveFolder: string;
       driveSubfolders: { videos: string; covers: string; captions: string };
+      timezone?: string;
+      channelBindings?: import('../types').ChannelBindings;
+      autoDetect?: boolean;
+      requireApproval?: boolean;
+      active?: boolean;
     }) => {
       const validTimes = [...new Set(payload.postingTimes.filter(isValidTime))].sort();
       if (payload.name.trim().length < 2 || payload.platforms.length === 0) {
@@ -445,6 +498,20 @@ export function useRelayraStore() {
         return;
       }
       payload = { ...payload, postingTimes: validTimes };
+      {
+        const cur = stateRef.current;
+        const wsProjects = cur.projects.filter((p) => (p.workspaceId || DEFAULT_WORKSPACE_ID) === cur.activeWorkspaceId);
+        const conflicts = findDestinationConflicts(wsProjects, payload.channelBindings);
+        if (conflicts.length) {
+          pushToast('Destination already assigned', `${conflicts[0].targetLabel} already belongs to ${conflicts[0].otherProjectName}. One destination can serve one project — reassign it there first.`, 'warning');
+          return;
+        }
+        const driveConflict = findDriveFolderConflict(wsProjects, payload.driveFolder, payload.channelBindings);
+        if (driveConflict) {
+          pushToast('Drive folder already used', `That folder is already monitored by ${driveConflict.name}. Choose a different folder for this project.`, 'warning');
+          return;
+        }
+      }
       setState((prev) => {
         const slug = payload.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
         const newProject: Project = {
@@ -459,13 +526,16 @@ export function useRelayraStore() {
           nextVideoNumber: payload.nextVideoNumber,
           paddingDigits: 3,
           postingTimes: payload.postingTimes.length > 0 ? payload.postingTimes : ['13:00', '19:00'],
-          active: true,
+          active: payload.active ?? true,
+          channelBindings: payload.channelBindings,
+          autoDetect: payload.autoDetect ?? true,
+          requireApproval: payload.requireApproval ?? true,
           driveFolder: payload.driveFolder || `/RELAYRA/${payload.name}`,
           driveSubfolders: payload.driveSubfolders,
           accentColor: '#16C784',
           thumbnail: ASSETS.thumbBrandrise,
           defaultCaptionFooter: `\n\n#${slug.replace(/-/g, '')}`,
-          timezone: prev.user.timezone,
+          timezone: payload.timezone || prev.user.timezone,
         };
         const nextProjects = [newProject, ...prev.projects];
         const nextPosts = rebuildAutoQueue(prev, nextProjects);
@@ -1566,6 +1636,8 @@ export function useRelayraStore() {
         const sameAccount =
           !prev.isDemo && prev.user.email.toLowerCase() === match.email.toLowerCase();
         if (!sameAccount) {
+          const saved = loadAccountState(match.email);
+          if (saved) return { ...saved, user: { ...saved.user, isAuthenticated: true } };
           return match.email.toLowerCase() === OWNER_EMAIL
             ? createOwnerTemplateState(match.name, match.email)
             : createEmptyState(match.name, match.email);
@@ -1593,11 +1665,14 @@ export function useRelayraStore() {
       setState((prev) => {
         const sameAccount =
           !prev.isDemo && prev.user.email.toLowerCase() === email && prev.projects !== undefined;
+        const saved = sameAccount ? null : loadAccountState(email);
         const base = sameAccount
           ? prev
-          : email === OWNER_EMAIL
-            ? createOwnerTemplateState(name, email)
-            : createEmptyState(name, email);
+          : saved
+            ? saved
+            : email === OWNER_EMAIL
+              ? createOwnerTemplateState(name, email)
+              : createEmptyState(name, email);
         return {
           ...base,
           user: {
