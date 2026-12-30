@@ -984,6 +984,64 @@ export function useRelayraStore() {
     [pushToast]
   );
 
+  // Per-item queue controls: edit / pause / resume / skip one entry.
+  // Paused and skipped entries are never picked by publishDuePost or the
+  // server cron (both only claim status === 'scheduled').
+  const updateQueuedPost = useCallback(
+    (postId: string, updates: { title?: string; caption?: string; dateKey?: string; timeSlot?: string }) => {
+      let ok = false;
+      setState((prev) => {
+        const target = prev.posts.find((p) => p.id === postId);
+        if (!target || target.status === 'published' || target.status === 'publishing') return prev;
+        const dateKey = updates.dateKey || target.dateKey;
+        const timeSlot = updates.timeSlot || target.timeSlot;
+        const [yy, mo, dd] = dateKey.split('-').map(Number);
+        const [hh, mm] = timeSlot.split(':').map(Number);
+        const dt = new Date(yy, (mo || 1) - 1, dd || 1, hh || 0, mm || 0);
+        if (Number.isNaN(dt.getTime()) || dt.getTime() <= Date.now()) return prev;
+        ok = true;
+        return {
+          ...prev,
+          posts: prev.posts.map((p) =>
+            p.id === postId
+              ? { ...p, title: updates.title?.trim() || p.title, caption: updates.caption ?? p.caption,
+                  dateKey, timeSlot, scheduledFor: dt.toISOString(), errorMessage: undefined }
+              : p
+          ),
+          lastUpdated: new Date().toISOString(),
+        };
+      });
+      pushToast(ok ? 'Queue entry updated' : 'Could not update entry',
+        ok ? undefined : 'Published/publishing entries cannot be edited, and the new time must be in the future.',
+        ok ? 'success' : 'warning');
+      return ok;
+    },
+    [pushToast]
+  );
+
+  const setQueuedPostStatus = useCallback(
+    (postId: string, status: 'paused' | 'skipped' | 'scheduled') => {
+      let label = '';
+      setState((prev) => {
+        const target = prev.posts.find((p) => p.id === postId);
+        if (!target) return prev;
+        if (status === 'paused' && target.status !== 'scheduled') return prev;
+        if (status === 'scheduled' && target.status !== 'paused' && target.status !== 'skipped') return prev;
+        if (status === 'skipped' && target.status !== 'scheduled' && target.status !== 'paused') return prev;
+        label = target.title;
+        return {
+          ...prev,
+          posts: prev.posts.map((p) => (p.id === postId ? { ...p, status } : p)),
+          lastUpdated: new Date().toISOString(),
+        };
+      });
+      if (label) pushToast(
+        status === 'paused' ? 'Paused — will not publish' : status === 'skipped' ? 'Skipped — will not publish' : 'Resumed — back in queue',
+        label, 'info');
+    },
+    [pushToast]
+  );
+
   const deletePost = useCallback(
     (postId: string) => {
       setState((prev) => ({
@@ -1908,7 +1966,7 @@ export function useRelayraStore() {
       if (
         !target ||
         target.status !== 'scheduled' ||
-        (target.platform !== 'youtube' && target.platform !== 'facebook') ||
+        (target.platform !== 'youtube' && target.platform !== 'facebook' && target.platform !== 'instagram') ||
         !target.driveFileId ||
         target.publishAttemptedAt
       ) {
@@ -1926,7 +1984,27 @@ export function useRelayraStore() {
       }));
       try {
         let r: Response;
-        if (target.platform === 'facebook') {
+        if (target.platform === 'instagram') {
+          let igId = target.igId;
+          if (!igId) {
+            const s = await fetch('/api/auth/meta/status').then((x) => x.json()).catch(() => null);
+            igId = s?.instagram?.[0]?.id;
+          }
+          if (!igId) throw new Error('No Instagram account is linked to a connected Page. Link IG to your Page, then reconnect Meta.');
+          r = await fetch('/api/meta/publish', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              platform: 'instagram',
+              igId,
+              connectionId: target.connectionId,
+              driveConnectionId: target.driveConnectionId,
+              driveFileId: target.driveFileId,
+              caption: target.caption || '',
+              title: target.title,
+            }),
+          });
+        } else if (target.platform === 'facebook') {
           // Page id: stored on the queue item, else first connected Page
           // from real Meta status. Server re-validates against cookie.
           let pageId = target.pageId;
@@ -1981,7 +2059,7 @@ export function useRelayraStore() {
           notificationItems: [
             makeNotif(
               `Published: ${target.projectName} #${target.assetCode}`,
-              data?.url || `Published on ${target.platform === 'facebook' ? 'Facebook' : 'YouTube'}.`,
+              data?.url || `Published on ${target.platform}.`,
               'success'
             ),
             ...s.notificationItems,
@@ -1990,7 +2068,7 @@ export function useRelayraStore() {
         }));
         pushToast(
           `Published: ${target.projectName} #${target.assetCode}`,
-          data?.url || `Live on ${target.platform === 'facebook' ? 'Facebook' : 'YouTube'}.`
+          data?.url || `Live on ${target.platform}.`
         );
       } catch (e: any) {
         const message = e?.message || 'Publish failed.';
@@ -2035,6 +2113,8 @@ export function useRelayraStore() {
     markPostPublished,
     retryPost,
     deletePost,
+    updateQueuedPost,
+    setQueuedPostStatus,
     updateAutomation,
     toggleAutomationRule,
     approveInboxPackage,
