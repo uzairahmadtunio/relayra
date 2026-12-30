@@ -27,6 +27,7 @@ import type {
   SmartInboxPackage,
   UserProfile,
 } from '../types';
+import { destinationLabel } from './projectGuards';
 
 export function DashboardView({
   user,
@@ -357,7 +358,7 @@ export function DashboardView({
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-[#0A1128] truncate">{post.title}</p>
                       <div className="flex items-center gap-2 text-xs text-[#64748B] mt-0.5">
-                        <span className="truncate">{post.projectName}</span>
+                        <span className="truncate">{post.projectName} → {destinationLabel(post, projects.find((pr) => pr.id === post.projectId))}</span>
                         <span aria-hidden="true">·</span>
                         <span className="inline-flex items-center gap-1">
                           <PlatformIcon

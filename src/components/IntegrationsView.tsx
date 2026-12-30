@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Link2, Settings2 } from 'lucide-react';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { Modal } from './UiPrimitives';
-import type { ConnectionProvider, ConnectionSummary, IntegrationItem, Platform } from '../types';
+import type { ConnectionProvider, ConnectionSummary, IntegrationItem, Platform, Project } from '../types';
+import { projectDestinationSummary, projectsUsingConnection } from './projectGuards';
 import { connectUrl, connectionDisplayName, useConnections } from './connections';
 
 export function IntegrationsView({
@@ -10,8 +11,10 @@ export function IntegrationsView({
   onToggleIntegration,
   onPushToast,
   workspaceId,
+  projects = [],
 }: {
   workspaceId?: string;
+  projects?: Project[];
   integrations: IntegrationItem[];
   onToggleIntegration: (id: string) => void;
   onPushToast: (
@@ -21,6 +24,7 @@ export function IntegrationsView({
   ) => void;
 }) {
   const [managingId, setManagingId] = useState<string | null>(null);
+  const [disconnecting, setDisconnecting] = useState<{ provider: ConnectionProvider; conn: ConnectionSummary } | null>(null);
   const conns = useConnections();
   const managing = integrations.find((i) => i.id === managingId) ?? null;
   const [google, setGoogle] = useState<{
@@ -113,76 +117,70 @@ export function IntegrationsView({
       </div>
 
 
-      {/* Multi-account connections: every Gmail / Facebook login / TikTok */}
-      <section className="card-surface p-6 space-y-5" aria-label="Connected accounts">
+      {/* Connection Center: Google / Meta / TikTok / Drive, multi-account */}
+      <section aria-label="Connection Center" className="space-y-4">
         <div>
-          <h2 className="font-display text-lg font-bold text-[#0A1128]">Connected accounts</h2>
+          <h2 className="font-display text-lg font-bold text-[#101828]">Connection Center</h2>
           <p className="text-xs text-[#64748B] mt-1">
             Connect as many accounts as you need — each project chooses its own YouTube channel,
-            Facebook Page, Instagram, TikTok and Drive folder in Project settings.
+            Facebook Page, Instagram, TikTok and Drive folder. Disconnecting one account never
+            touches the others.
           </p>
         </div>
-        {([
-          { provider: 'google' as ConnectionProvider, title: 'Google (YouTube + Drive)', list: conns.google, configured: true },
-          { provider: 'meta' as ConnectionProvider, title: 'Meta (Facebook + Instagram)', list: conns.meta, configured: conns.metaConfigured },
-          { provider: 'tiktok' as ConnectionProvider, title: 'TikTok', list: conns.tiktok, configured: conns.tiktokConfigured },
-        ]).map((group) => (
-          <div key={group.provider} className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#0A1128]">
-                {group.title} <span className="text-[#64748B] font-normal">({group.list.length})</span>
-              </h3>
-              <button
-                type="button"
-                disabled={!group.configured}
-                onClick={() => { const u = connectUrl(group.provider, workspaceId); if (u) window.location.href = u; }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] disabled:opacity-40 text-[#0A1128] text-[11px] font-semibold min-h-[36px]"
-              >
-                <Link2 className="w-3.5 h-3.5" />
-                {group.list.length ? 'Add another account' : 'Connect account'}
-              </button>
-            </div>
-            {conns.loading ? (
-              <p className="text-xs text-[#64748B]">Checking connections…</p>
-            ) : group.list.length === 0 ? (
-              <p className="text-xs text-[#64748B]">{group.configured ? 'No account connected yet.' : 'App setup pending.'}</p>
-            ) : (
-              <ul className="divide-y divide-[#E6EBF1] border border-[#E6EBF1] rounded-lg">
-                {group.list.map((c: ConnectionSummary) => (
-                  <li key={c.id} className="px-4 py-3 flex flex-wrap items-center gap-2">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-[#0A1128] truncate">{connectionDisplayName(c)}</p>
-                      <p className="text-[11px] text-[#64748B] truncate">
-                        {group.provider === 'google' && ((c.channels || []).map((ch) => ch.title).join(' · ') || 'No YouTube channel')}
-                        {group.provider === 'meta' && [
-                          ...(c.pages || []).map((pg) => pg.name),
-                          ...(c.instagram || []).map((ig) => `@${ig.username || ig.pageName}`),
-                        ].join(' · ') || 'No Pages'}
-                        {group.provider === 'tiktok' && (c.tokenExpired ? 'Token expired — reconnect' : 'Connected')}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!window.confirm(`Disconnect ${connectionDisplayName(c)}? Projects using it will stop publishing until reconnected.`)) return;
-                        await fetch(`/api/auth/${group.provider}/disconnect`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ connectionId: c.id }),
-                        }).catch(() => null);
-                        onPushToast('Account disconnected', connectionDisplayName(c), 'info');
-                        conns.reload();
-                      }}
-                      className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold min-h-[36px]"
-                    >
-                      Disconnect
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        ))}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {([
+            { provider: 'google' as ConnectionProvider, title: 'Google Accounts', list: conns.google, configured: true,
+              detail: (c: ConnectionSummary) => (c.channels || []).map((ch) => ch.title).join(' · ') || 'No YouTube channel on this Gmail' },
+            { provider: 'meta' as ConnectionProvider, title: 'Meta Accounts', list: conns.meta, configured: conns.metaConfigured,
+              detail: (c: ConnectionSummary) => [...(c.pages || []).map((pg) => pg.name), ...(c.instagram || []).map((ig) => `@${ig.username || ig.pageName}`)].join(' · ') || 'No Pages on this login' },
+            { provider: 'tiktok' as ConnectionProvider, title: 'TikTok Accounts', list: conns.tiktok, configured: conns.tiktokConfigured,
+              detail: (c: ConnectionSummary) => (c.tokenExpired ? 'Token expired — reconnect' : 'Connected') },
+            { provider: 'google' as ConnectionProvider, title: 'Google Drive', list: conns.google, configured: true, drive: true,
+              detail: (c: ConnectionSummary) => c.driveUser?.emailAddress || c.accountLabel },
+          ]).map((card) => {
+            const unhealthy = card.list.filter((c) => c.tokenExpired).length;
+            const health = conns.loading ? 'Checking…' : !card.configured ? 'Setup pending'
+              : card.list.length === 0 ? 'Not connected'
+              : unhealthy ? `${unhealthy} need${unhealthy === 1 ? 's' : ''} reconnect` : 'Healthy';
+            return (
+              <article key={card.title} className="card-surface p-5 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#101828]">{card.title}</h3>
+                    <p className="text-[11px] text-[#64748B] mt-0.5 tabular-nums">
+                      {conns.loading ? '…' : `${card.list.length} connected`}
+                    </p>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${health === 'Healthy' ? 'bg-[#E8F9F2] text-[#0F9D68] border-[#16C784]/35' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
+                    {health}
+                  </span>
+                </div>
+                {card.list.length > 0 && (
+                  <ul className="space-y-2">
+                    {card.list.map((c) => (
+                      <li key={`${card.title}-${c.id}`} className="text-xs border-t border-[#E6EBF1] pt-2">
+                        <p className="font-semibold text-[#101828] truncate">{connectionDisplayName(c)}</p>
+                        <p className="text-[11px] text-[#64748B] truncate">{card.detail(c)}</p>
+                        {!card.drive && (
+                          <button type="button" onClick={() => setDisconnecting({ provider: card.provider, conn: c })}
+                            className="mt-1 text-[11px] font-semibold text-red-700 hover:underline min-h-[28px]">
+                            Disconnect
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <button type="button" disabled={!card.configured}
+                  onClick={() => { const u = connectUrl(card.provider, workspaceId); if (u) window.location.href = u; }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#16C784] hover:bg-[#12B074] disabled:opacity-40 text-[#101828] text-xs font-semibold min-h-[40px]">
+                  <Link2 className="w-3.5 h-3.5" />
+                  {card.list.length ? 'Add another account' : 'Connect account'}
+                </button>
+              </article>
+            );
+          })}
+        </div>
       </section>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -374,6 +372,52 @@ export function IntegrationsView({
           );
         })}
       </div>
+
+      <Modal
+        open={Boolean(disconnecting)}
+        onClose={() => setDisconnecting(null)}
+        title="Disconnect this account?"
+        subtitle={disconnecting ? connectionDisplayName(disconnecting.conn) : ''}
+      >
+        {disconnecting && (() => {
+          const affected = projectsUsingConnection(projects, disconnecting.conn.id);
+          return (
+            <div className="space-y-4">
+              {affected.length ? (
+                <div className="text-sm text-[#334155] space-y-2">
+                  <p>These projects use this account and will stop publishing to it until reconnected or reassigned:</p>
+                  <ul className="list-disc pl-5 space-y-1">
+                    {affected.map((pr) => (
+                      <li key={pr.id}><span className="font-semibold text-[#101828]">{pr.name}</span>
+                        {projectDestinationSummary(pr) && <span className="block text-xs text-[#64748B]">{projectDestinationSummary(pr)}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p className="text-sm text-[#334155]">No project is assigned to this account, so nothing will stop publishing. Other connected accounts are not affected.</p>
+              )}
+              <div className="pt-4 border-t border-[#E6EBF1] flex justify-end gap-2.5">
+                <button type="button" onClick={() => setDisconnecting(null)}
+                  className="px-4 py-2.5 rounded-lg border border-[#E6EBF1] text-sm font-medium min-h-[44px]">Cancel</button>
+                <button type="button"
+                  onClick={async () => {
+                    await fetch(`/api/auth/${disconnecting.provider}/disconnect`, {
+                      method: 'POST', headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ connectionId: disconnecting.conn.id }),
+                    }).catch(() => null);
+                    onPushToast('Account disconnected', connectionDisplayName(disconnecting.conn), 'info');
+                    setDisconnecting(null);
+                    conns.reload();
+                  }}
+                  className="px-5 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold min-h-[44px]">
+                  Disconnect
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
 
       <Modal
         open={Boolean(managing)}

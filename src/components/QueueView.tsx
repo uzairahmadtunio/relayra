@@ -3,6 +3,7 @@ import { CheckCircle2, FolderSync, Plus, RotateCcw, Search, Trash2 } from 'lucid
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { MediaThumbnail, StatusIndicator } from './UiPrimitives';
 import type { IntegrationItem, Platform, Project, QueuedPost } from '../types';
+import { destinationLabel } from './projectGuards';
 
 type QueueTab = 'all' | 'scheduled' | 'publishing' | 'failed' | 'published';
 
@@ -38,7 +39,7 @@ export function QueueView({
     published: posts.filter((p) => p.status === 'published').length,
   };
 
-  const filtered = posts.filter((p) => {
+  const filtered = [...posts].sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor)).filter((p) => {
     const matchesTab = tab === 'all' || p.status === tab;
     const matchesProject = projectFilter === 'all' || p.projectId === projectFilter;
     const matchesPlatform = platformFilter === 'all' || p.platform === platformFilter;
@@ -210,7 +211,9 @@ export function QueueView({
                               {post.title}
                             </p>
                             <p className="text-xs text-[#64748B] mt-0.5">
-                              {post.projectName}
+                              <span className="font-semibold text-[#334155]">{post.projectName}</span>
+                              <span aria-hidden="true"> → </span>
+                              <span>{destinationLabel(post, projects.find((pr) => pr.id === post.projectId))}</span>
                               <span aria-hidden="true"> · </span>
                               <span>
                                 {post.source === 'inbox-approved'

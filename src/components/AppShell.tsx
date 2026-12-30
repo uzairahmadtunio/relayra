@@ -101,6 +101,8 @@ export function AppShell({
   failedCount,
   attentionCount,
   onPublishDuePost,
+  selectedProjectId = 'all',
+  onSelectProject,
   isDemo = false,
   children,
 }: {
@@ -124,6 +126,8 @@ export function AppShell({
   failedCount: number;
   attentionCount: number;
   onPublishDuePost?: (postId: string) => void;
+  selectedProjectId?: string;
+  onSelectProject?: (projectId: string) => void;
   isDemo?: boolean;
   children: React.ReactNode;
 }) {
@@ -596,6 +600,19 @@ export function AppShell({
             </div>
           </div>
 
+          {/* Global project switcher: scopes queue/calendar/library/dashboard */}
+          <select
+            value={selectedProjectId}
+            aria-label="Filter by project"
+            onChange={(e) => onSelectProject?.(e.target.value)}
+            className="rounded-lg border border-[#E6EBF1] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#101828] min-h-[38px] max-w-[150px] sm:max-w-[200px] truncate"
+          >
+            <option value="all">All projects</option>
+            {projects.map((pr) => (
+              <option key={pr.id} value={pr.id}>{pr.name}{pr.active ? '' : ' (paused)'}</option>
+            ))}
+          </select>
+
           {/* Global Search Input with "/" shortcut hint */}
           <div ref={searchRef} className="relative flex-1 max-w-sm hidden md:block">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -671,7 +688,7 @@ export function AppShell({
                             className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg hover:bg-[#F5F7FA] text-left text-xs"
                           >
                             <span className="text-[#0A1128] truncate">{post.title}</span>
-                            <span className="font-mono text-[#64748B] shrink-0">
+                            <span className="text-[#64748B] shrink-0">{post.projectName} · {post.platform} · </span><span className="font-mono text-[#64748B] shrink-0">
                               {post.dateKey.slice(5)}
                             </span>
                           </button>

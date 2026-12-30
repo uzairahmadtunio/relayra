@@ -17,17 +17,25 @@ import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { MediaThumbnail, Modal, SwitchToggle } from './UiPrimitives';
 import { formatAssetCode, isValidSetRange, isValidTime } from '../store/seedData';
 import type { ChannelBindings, Platform, Project } from '../types';
-import { connectionDisplayName, useConnections } from './connections';
+import { connectUrl, connectionDisplayName, useConnections } from './connections';
+import { findDestinationConflicts, findDriveFolderConflict, projectDestinationSummary } from './projectGuards';
 
 const ALL_PLATFORMS: Platform[] = ['youtube', 'instagram', 'facebook', 'tiktok'];
+
+const TIMEZONES = ['Asia/Karachi', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Dhaka', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'UTC'];
+const STEP_LABELS = ['Project', 'Accounts', 'Channels', 'Drive', 'Automation', 'Review'];
 
 export function CreateProjectWizardModal({
   open,
   onClose,
   onCreate,
+  projects = [],
+  workspaceId,
 }: {
   open: boolean;
   onClose: () => void;
+  projects?: Project[];
+  workspaceId?: string;
   onCreate: (payload: {
     name: string;
     description: string;
@@ -37,139 +45,103 @@ export function CreateProjectWizardModal({
     postingTimes: string[];
     driveFolder: string;
     driveSubfolders: { videos: string; covers: string; captions: string };
+    timezone?: string;
+    channelBindings?: ChannelBindings;
+    autoDetect?: boolean;
+    requireApproval?: boolean;
+    active?: boolean;
   }) => void;
 }) {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState(1);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [timezone, setTimezone] = useState('Asia/Karachi');
   const [platforms, setPlatforms] = useState<Platform[]>(['youtube', 'instagram']);
-  const [driveFolder, setDriveFolder] = useState('/RELAYRA/New Brand');
+  const [bindings, setBindings] = useState<ChannelBindings>({});
+  const [driveFolder, setDriveFolder] = useState('');
   const [videosDir, setVideosDir] = useState('Videos');
   const [coversDir, setCoversDir] = useState('Covers');
   const [captionsDir, setCaptionsDir] = useState('Captions');
-  const [totalSets, setTotalSets] = useState(120);
+  const [totalSets, setTotalSets] = useState(1);
   const [nextVideoNumber, setNextVideoNumber] = useState(1);
   const [postingTimes, setPostingTimes] = useState<string[]>(['13:00', '19:30']);
   const [timeInput, setTimeInput] = useState('21:00');
+  const [autoDetect, setAutoDetect] = useState(true);
+  const [requireApproval, setRequireApproval] = useState(true);
+  const [activate, setActivate] = useState(true);
   const [error, setError] = useState('');
+  const conns = useConnections();
 
   const reset = () => {
-    setStep(1);
-    setName('');
-    setDescription('');
-    setPlatforms(['youtube', 'instagram']);
-    setDriveFolder('/RELAYRA/New Brand');
-    setVideosDir('Videos');
-    setCoversDir('Covers');
-    setCaptionsDir('Captions');
-    setTotalSets(120);
-    setNextVideoNumber(1);
-    setPostingTimes(['13:00', '19:30']);
-    setError('');
+    setStep(1); setName(''); setDescription(''); setTimezone('Asia/Karachi');
+    setPlatforms(['youtube', 'instagram']); setBindings({}); setDriveFolder('');
+    setVideosDir('Videos'); setCoversDir('Covers'); setCaptionsDir('Captions');
+    setTotalSets(1); setNextVideoNumber(1); setPostingTimes(['13:00', '19:30']);
+    setAutoDetect(true); setRequireApproval(true); setActivate(true); setError('');
   };
+  const close = () => { reset(); onClose(); };
+  const togglePlatform = (pl: Platform) =>
+    setPlatforms((prev) => (prev.includes(pl) ? prev.filter((x) => x !== pl) : [...prev, pl]));
 
-  const togglePlatform = (pl: Platform) => {
-    setPlatforms((prev) =>
-      prev.includes(pl) ? prev.filter((item) => item !== pl) : [...prev, pl]
-    );
-  };
+  const conflicts = findDestinationConflicts(projects, bindings);
+  const driveConflict = driveFolder.trim()
+    ? findDriveFolderConflict(projects, driveFolder, bindings)
+    : null;
 
   const addSlot = () => {
-    if (!isValidTime(timeInput)) {
-      setError('Enter a valid 24-hour time (00:00–23:59), e.g. 21:00.');
-      return;
-    }
-    if (postingTimes.includes(timeInput)) {
-      setError('That posting time is already added.');
-      return;
-    }
-    setError('');
-    setPostingTimes((prev) => [...prev, timeInput].sort());
+    if (!isValidTime(timeInput)) { setError('Enter a valid 24-hour time (00:00–23:59), e.g. 21:00.'); return; }
+    if (postingTimes.includes(timeInput)) { setError('That posting time is already added.'); return; }
+    setError(''); setPostingTimes((prev) => [...prev, timeInput].sort());
   };
 
   const handleNext = () => {
     if (step === 1) {
-      if (name.trim().length < 2) {
-        setError('Enter a project name to continue.');
-        return;
-      }
-      if (platforms.length === 0) {
-        setError('Select at least one publishing platform.');
-        return;
-      }
-      setError('');
-      setDriveFolder(`/RELAYRA/${name.trim()}`);
-      setStep(2);
-    } else if (step === 2) {
-      if (!videosDir.trim() || !coversDir.trim() || !captionsDir.trim()) {
-        setError('Enter folder names for Videos, Covers, and Captions.');
-        return;
-      }
-      if (!isValidSetRange(totalSets, nextVideoNumber)) {
-        setError('Total sets must be a whole number of at least 1, and the next set number must be between 1 and the total.');
-        return;
-      }
-      setError('');
-      setStep(3);
-    } else {
-      if (postingTimes.length === 0 || !postingTimes.every(isValidTime)) {
-        setError('Add at least one valid daily posting time (24-hour HH:mm).');
-        return;
-      }
-      onCreate({
-        name: name.trim(),
-        description: description.trim(),
-        platforms,
-        totalSets,
-        nextVideoNumber,
-        postingTimes,
-        driveFolder: driveFolder.trim() || `/RELAYRA/${name.trim()}`,
-        driveSubfolders: {
-          videos: videosDir.trim() || 'Videos',
-          covers: coversDir.trim() || 'Covers',
-          captions: captionsDir.trim() || 'Captions',
-        },
-      });
-      reset();
-      onClose();
+      if (name.trim().length < 2) { setError('Enter a project name to continue.'); return; }
+      if (platforms.length === 0) { setError('Select at least one publishing platform.'); return; }
+      if (!driveFolder) setDriveFolder(`/RELAYRA/${name.trim()}`);
     }
+    if (step === 3 && conflicts.length) {
+      setError(`${conflicts[0].targetLabel} already belongs to ${conflicts[0].otherProjectName}. One destination can serve one project — pick another or reassign it there first.`);
+      return;
+    }
+    if (step === 4) {
+      if (!driveFolder.trim()) { setError('Enter the Google Drive root folder for this project.'); return; }
+      if (!videosDir.trim() || !coversDir.trim() || !captionsDir.trim()) { setError('Enter folder names for Videos, Covers, and Captions.'); return; }
+      if (driveConflict) { setError(`That Drive folder is already monitored by ${driveConflict.name}. Choose a different folder.`); return; }
+    }
+    if (step === 5) {
+      if (!isValidSetRange(totalSets, nextVideoNumber)) { setError('Total sets must be at least 1, and the next set number must be between 1 and the total.'); return; }
+      if (postingTimes.length === 0 || !postingTimes.every(isValidTime)) { setError('Add at least one valid daily posting time (24-hour HH:mm).'); return; }
+    }
+    setError('');
+    if (step < 6) { setStep(step + 1); return; }
+    if (conflicts.length || driveConflict) { setError('Resolve the destination / Drive folder conflict before activating.'); return; }
+    onCreate({
+      name: name.trim(), description: description.trim(), platforms, totalSets, nextVideoNumber,
+      postingTimes, driveFolder: driveFolder.trim() || `/RELAYRA/${name.trim()}`,
+      driveSubfolders: { videos: videosDir.trim() || 'Videos', covers: coversDir.trim() || 'Covers', captions: captionsDir.trim() || 'Captions' },
+      timezone, channelBindings: bindings, autoDetect, requireApproval, active: activate,
+    });
+    close();
   };
 
+  const inputCls = 'w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm text-[#0A1128] min-h-[44px] bg-white';
+  const labelCls = 'block text-xs font-semibold text-[#0A1128] mb-1.5';
+  const accountGroups = [
+    { provider: 'google' as const, title: 'Google accounts', list: conns.google, configured: true, hint: 'Each Gmail brings its YouTube channels + Drive.' },
+    { provider: 'meta' as const, title: 'Meta accounts', list: conns.meta, configured: conns.metaConfigured, hint: 'Facebook Pages + linked Instagram accounts.' },
+    { provider: 'tiktok' as const, title: 'TikTok accounts', list: conns.tiktok, configured: conns.tiktokConfigured, hint: 'Public posting after TikTok app approval.' },
+  ];
+
   return (
-    <Modal
-      open={open}
-      onClose={() => {
-        reset();
-        onClose();
-      }}
-      title="Create Content Project"
-      subtitle={`Step ${step} of 3 — ${
-        step === 1
-          ? 'Identity & target platforms'
-          : step === 2
-          ? 'Drive folders & set numbering'
-          : 'Daily publishing slots'
-      }`}
-      maxWidth="max-w-xl"
-    >
-      <div className="grid grid-cols-3 gap-2 mb-6">
-        {[
-          { num: 1, label: 'Platforms' },
-          { num: 2, label: 'Drive Folders' },
-          { num: 3, label: 'Schedule' },
-        ].map((s) => (
-          <div key={s.num} className="space-y-1.5">
-            <div
-              className={`h-1.5 rounded-full transition-colors ${
-                step >= s.num ? 'bg-[#16C784]' : 'bg-slate-200'
-              }`}
-            />
-            <p
-              className={`text-xs font-medium ${
-                step === s.num ? 'text-[#0A1128]' : 'text-[#64748B]'
-              }`}
-            >
-              {s.num}. {s.label}
+    <Modal open={open} onClose={close} title="Create Content Project"
+      subtitle={`Step ${step} of 6 — ${STEP_LABELS[step - 1]}`} maxWidth="max-w-xl">
+      <div className="grid grid-cols-6 gap-1.5 mb-6" aria-label="Setup progress">
+        {STEP_LABELS.map((label, i) => (
+          <div key={label} className="space-y-1.5 min-w-0">
+            <div className={`h-1.5 rounded-full ${step >= i + 1 ? 'bg-[#16C784]' : 'bg-slate-200'}`} />
+            <p className={`text-[10px] sm:text-[11px] font-medium truncate ${step === i + 1 ? 'text-[#0A1128]' : 'text-[#64748B]'}`}>
+              {i + 1}. {label}
             </p>
           </div>
         ))}
@@ -177,237 +149,209 @@ export function CreateProjectWizardModal({
 
       {step === 1 && (
         <div className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-              Project name
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Apex Creative"
-              className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm text-[#0A1128] min-h-[44px]"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-              Description
-            </label>
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Short summary of content format and audience."
-              className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm text-[#0A1128]"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-[#0A1128] mb-2">
-              Connected platforms
-            </label>
+          <div><label className={labelCls}>Project name</label>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Showstopper" className={inputCls} /></div>
+          <div><label className={labelCls}>Description</label>
+            <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Short summary of content format and audience." className={inputCls} /></div>
+          <div><label className={labelCls}>Timezone</label>
+            <select value={timezone} onChange={(e) => setTimezone(e.target.value)} className={inputCls}>
+              {TIMEZONES.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
+            </select></div>
+          <div><label className={labelCls}>Platforms for this project</label>
             <div className="grid grid-cols-2 gap-2.5">
               {ALL_PLATFORMS.map((pl) => {
                 const selected = platforms.includes(pl);
                 return (
-                  <button
-                    key={pl}
-                    type="button"
-                    onClick={() => togglePlatform(pl)}
-                    className={`flex items-center justify-between gap-2 px-3.5 py-3 rounded-lg border text-sm font-medium transition-colors min-h-[44px] ${
-                      selected
-                        ? 'border-[#16C784] bg-[#E8F9F2] text-[#0A1128]'
-                        : 'border-[#E6EBF1] bg-white text-[#64748B] hover:border-slate-300'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <PlatformIcon
-                        platform={pl}
-                        className={`w-4 h-4 ${PLATFORM_META[pl].iconColor}`}
-                      />
-                      {PLATFORM_META[pl].label}
-                    </span>
+                  <button key={pl} type="button" onClick={() => togglePlatform(pl)}
+                    className={`flex items-center justify-between gap-2 px-3.5 py-3 rounded-lg border text-sm font-medium min-h-[44px] ${selected ? 'border-[#16C784] bg-[#E8F9F2] text-[#0A1128]' : 'border-[#E6EBF1] bg-white text-[#64748B]'}`}>
+                    <span className="flex items-center gap-2.5"><PlatformIcon platform={pl} className={`w-4 h-4 ${PLATFORM_META[pl].iconColor}`} />{PLATFORM_META[pl].label}</span>
                     {selected && <Check className="w-4 h-4 text-[#0F9D68]" />}
                   </button>
                 );
               })}
-            </div>
-          </div>
+            </div></div>
         </div>
       )}
 
       {step === 2 && (
-        <div className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-              Google Drive root folder
-            </label>
-            <input
-              type="text"
-              value={driveFolder}
-              onChange={(e) => setDriveFolder(e.target.value)}
-              className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm font-mono text-[#0A1128] min-h-[44px]"
-            />
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-                Videos folder
-              </label>
-              <input
-                type="text"
-                value={videosDir}
-                onChange={(e) => setVideosDir(e.target.value)}
-                className="w-full rounded-lg border border-[#E6EBF1] px-3 py-2 text-xs font-mono text-[#0A1128] min-h-[42px]"
-              />
+        <div className="space-y-3">
+          <p className="text-xs text-[#64748B]">Reuse an already-connected account, or connect another one. Connecting opens the provider sign-in; you can return and pick it in the next step. You may also skip and connect later from Integrations.</p>
+          {accountGroups.map((g) => (
+            <div key={g.provider} className="rounded-lg border border-[#E6EBF1] p-3.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-[#0A1128]">{g.title} <span className="text-[#64748B] font-normal">({g.list.length} connected)</span></p>
+                <button type="button" disabled={!g.configured}
+                  onClick={() => { const u = connectUrl(g.provider, workspaceId); if (u) window.location.href = u; }}
+                  className="px-3 py-1.5 rounded-lg bg-[#16C784] disabled:opacity-40 text-[#0A1128] text-[11px] font-semibold min-h-[36px]">
+                  {g.list.length ? 'Add another' : 'Connect'}
+                </button>
+              </div>
+              <p className="text-[11px] text-[#64748B]">{g.configured ? g.hint : 'App setup pending — connect will unlock after configuration.'}</p>
+              {g.list.map((c) => (
+                <p key={c.id} className="text-xs text-[#334155] flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-[#0F9D68] shrink-0" />{connectionDisplayName(c)}
+                  {c.tokenExpired && <span className="text-amber-700 font-semibold">· reconnect needed</span>}
+                </p>
+              ))}
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-                Covers folder
-              </label>
-              <input
-                type="text"
-                value={coversDir}
-                onChange={(e) => setCoversDir(e.target.value)}
-                className="w-full rounded-lg border border-[#E6EBF1] px-3 py-2 text-xs font-mono text-[#0A1128] min-h-[42px]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-                Captions folder
-              </label>
-              <input
-                type="text"
-                value={captionsDir}
-                onChange={(e) => setCaptionsDir(e.target.value)}
-                className="w-full rounded-lg border border-[#E6EBF1] px-3 py-2 text-xs font-mono text-[#0A1128] min-h-[42px]"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-                Total sets
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={totalSets}
-                onChange={(e) => setTotalSets(Number(e.target.value))}
-                className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm tabular-nums text-[#0A1128] min-h-[44px]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#0A1128] mb-1.5">
-                Next set #
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={nextVideoNumber}
-                onChange={(e) => setNextVideoNumber(Number(e.target.value))}
-                className="w-full rounded-lg border border-[#E6EBF1] px-3.5 py-2.5 text-sm tabular-nums text-[#0A1128] min-h-[44px]"
-              />
-            </div>
-          </div>
-
-          <div className="rounded-lg bg-[#F5F7FA] border border-[#E6EBF1] p-3.5 text-xs text-[#64748B]">
-            First queued set matches{' '}
-            <span className="font-mono font-semibold text-[#0A1128]">
-              {videosDir}/{formatAssetCode(nextVideoNumber)}.mp4
-            </span>
-            ,{' '}
-            <span className="font-mono font-semibold text-[#0A1128]">
-              {coversDir}/{formatAssetCode(nextVideoNumber)}.jpg
-            </span>
-            , and{' '}
-            <span className="font-mono font-semibold text-[#0A1128]">
-              {captionsDir}/{formatAssetCode(nextVideoNumber)}.txt
-            </span>
-            .
-          </div>
+          ))}
         </div>
       )}
 
       {step === 3 && (
+        <div className="space-y-3">
+          <p className="text-xs text-[#64748B]">Choose the exact channel / Page / account this project publishes to. A destination already used by another project is blocked.</p>
+          {platforms.includes('youtube') && (
+            <label className="block"><span className={labelCls}>YouTube channel</span>
+              <select value={bindings.youtube ? `${bindings.youtube.connectionId}|${bindings.youtube.channelId}` : ''}
+                onChange={(e) => { const [connectionId, channelId] = e.target.value.split('|'); const ch = conns.google.find((c) => c.id === connectionId)?.channels?.find((x) => x.id === channelId);
+                  setBindings((b) => ({ ...b, youtube: channelId ? { connectionId, channelId, channelTitle: ch?.title || channelId } : undefined })); }}
+                className={inputCls}>
+                <option value="">Decide later (default connected channel)</option>
+                {conns.google.flatMap((c) => (c.channels || []).map((ch) => <option key={`${c.id}|${ch.id}`} value={`${c.id}|${ch.id}`}>{ch.title} — {connectionDisplayName(c)}</option>))}
+              </select></label>
+          )}
+          {platforms.includes('facebook') && (
+            <label className="block"><span className={labelCls}>Facebook Page</span>
+              <select value={bindings.facebook ? `${bindings.facebook.connectionId}|${bindings.facebook.pageId}` : ''}
+                onChange={(e) => { const [connectionId, pageId] = e.target.value.split('|'); const pg = conns.meta.find((c) => c.id === connectionId)?.pages?.find((x) => x.id === pageId);
+                  setBindings((b) => ({ ...b, facebook: pageId ? { connectionId, pageId, pageName: pg?.name || pageId } : undefined })); }}
+                className={inputCls}>
+                <option value="">Decide later (default connected Page)</option>
+                {conns.meta.flatMap((c) => (c.pages || []).map((pg) => <option key={`${c.id}|${pg.id}`} value={`${c.id}|${pg.id}`}>{pg.name} — {connectionDisplayName(c)}</option>))}
+              </select></label>
+          )}
+          {platforms.includes('instagram') && (
+            <label className="block"><span className={labelCls}>Instagram account</span>
+              <select value={bindings.instagram ? `${bindings.instagram.connectionId}|${bindings.instagram.igId}` : ''}
+                onChange={(e) => { const [connectionId, igId] = e.target.value.split('|'); const ig = conns.meta.find((c) => c.id === connectionId)?.instagram?.find((x) => x.id === igId);
+                  setBindings((b) => ({ ...b, instagram: igId ? { connectionId, igId, username: ig?.username || ig?.pageName || igId } : undefined })); }}
+                className={inputCls}>
+                <option value="">Decide later (default connected Instagram)</option>
+                {conns.meta.flatMap((c) => (c.instagram || []).map((ig) => <option key={`${c.id}|${ig.id}`} value={`${c.id}|${ig.id}`}>@{ig.username || ig.pageName} — {connectionDisplayName(c)}</option>))}
+              </select></label>
+          )}
+          {platforms.includes('tiktok') && (
+            <label className="block"><span className={labelCls}>TikTok account</span>
+              <select value={bindings.tiktok?.connectionId || ''}
+                onChange={(e) => { const conn = conns.tiktok.find((c) => c.id === e.target.value);
+                  setBindings((b) => ({ ...b, tiktok: conn ? { connectionId: conn.id, openId: conn.accountId, username: conn.accountLabel } : undefined })); }}
+                className={inputCls}>
+                <option value="">Decide later (default connected TikTok)</option>
+                {conns.tiktok.map((c) => <option key={c.id} value={c.id}>{connectionDisplayName(c)}</option>)}
+              </select></label>
+          )}
+          {conflicts.map((c) => (
+            <p key={`${c.platform}-${c.targetLabel}`} className="text-xs font-medium text-red-600 flex gap-1.5" role="alert">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              {c.targetLabel} already belongs to {c.otherProjectName}. Pick another destination.
+            </p>
+          ))}
+        </div>
+      )}
+
+      {step === 4 && (
         <div className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-[#0A1128] mb-2">
-              Daily posting time slots
-            </label>
+          <label className="block"><span className={labelCls}>Google Drive account</span>
+            <select value={bindings.drive?.connectionId || ''}
+              onChange={(e) => { const conn = conns.google.find((c) => c.id === e.target.value);
+                setBindings((b) => ({ ...b, drive: conn ? { connectionId: conn.id, accountLabel: conn.accountLabel, folderId: b.drive?.folderId || '', folderName: b.drive?.folderName || '' } : undefined })); }}
+              className={inputCls}>
+              <option value="">Decide later (default connected Drive)</option>
+              {conns.google.map((c) => <option key={c.id} value={c.id}>{connectionDisplayName(c)}</option>)}
+            </select></label>
+          <div><label className={labelCls}>Drive root folder</label>
+            <input value={driveFolder} onChange={(e) => setDriveFolder(e.target.value)} className={`${inputCls} font-mono`} /></div>
+          {driveConflict && (
+            <p className="text-xs font-medium text-red-600 flex gap-1.5" role="alert">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              That folder is already monitored by {driveConflict.name}. Choose a different folder so content never mixes.
+            </p>
+          )}
+          <div className="grid grid-cols-3 gap-3">
+            {([['Videos folder', videosDir, setVideosDir], ['Covers folder', coversDir, setCoversDir], ['Captions folder', captionsDir, setCaptionsDir]] as const).map(([label, value, setter]) => (
+              <div key={label}><label className={labelCls}>{label}</label>
+                <input value={value} onChange={(e) => setter(e.target.value)} className={`${inputCls} font-mono text-xs px-3`} /></div>
+            ))}
+          </div>
+          <p className="rounded-lg bg-[#F5F7FA] border border-[#E6EBF1] p-3.5 text-xs text-[#64748B]">
+            Numbered sets match <span className="font-mono font-semibold text-[#0A1128]">{videosDir}/001.mp4</span>,{' '}
+            <span className="font-mono font-semibold text-[#0A1128]">{coversDir}/001.jpg</span>,{' '}
+            <span className="font-mono font-semibold text-[#0A1128]">{captionsDir}/001.txt</span>.
+          </p>
+        </div>
+      )}
+
+      {step === 5 && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div><label className={labelCls}>Total sets in stock</label>
+              <input type="number" min={1} value={totalSets} onChange={(e) => setTotalSets(Number(e.target.value))} className={`${inputCls} tabular-nums`} /></div>
+            <div><label className={labelCls}>Next set #</label>
+              <input type="number" min={1} value={nextVideoNumber} onChange={(e) => setNextVideoNumber(Number(e.target.value))} className={`${inputCls} tabular-nums`} /></div>
+          </div>
+          <div><label className={labelCls}>Daily posting times ({timezone})</label>
             <div className="flex flex-wrap gap-2 mb-3">
               {postingTimes.map((slot) => (
-                <span
-                  key={slot}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A1128] text-white text-xs font-mono tabular-nums"
-                >
+                <span key={slot} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#101828] text-white text-xs font-mono tabular-nums">
                   {slot}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPostingTimes((prev) => prev.filter((item) => item !== slot))
-                    }
-                    aria-label={`Remove ${slot}`}
-                    className="text-slate-400 hover:text-white"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  <button type="button" onClick={() => setPostingTimes((prev) => prev.filter((x) => x !== slot))} aria-label={`Remove ${slot}`} className="text-slate-400 hover:text-white"><X className="w-3.5 h-3.5" /></button>
                 </span>
               ))}
             </div>
             <div className="flex items-center gap-2">
-              <input
-                type="time"
-                value={timeInput}
-                onChange={(e) => setTimeInput(e.target.value)}
-                className="rounded-lg border border-[#E6EBF1] px-3 py-2 text-sm font-mono tabular-nums min-h-[44px]"
-              />
-              <button
-                type="button"
-                onClick={addSlot}
-                className="px-4 py-2 rounded-lg border border-[#E6EBF1] hover:bg-slate-50 text-xs font-semibold text-[#0A1128] min-h-[44px]"
-              >
-                Add slot
-              </button>
+              <input type="time" value={timeInput} onChange={(e) => setTimeInput(e.target.value)} className="rounded-lg border border-[#E6EBF1] px-3 py-2 text-sm font-mono min-h-[44px]" />
+              <button type="button" onClick={addSlot} className="px-4 py-2 rounded-lg border border-[#E6EBF1] text-xs font-semibold text-[#0A1128] min-h-[44px]">Add slot</button>
+            </div></div>
+          {([['Auto-detect new Drive sets', autoDetect, setAutoDetect], ['Require my approval before publishing', requireApproval, setRequireApproval]] as const).map(([label, value, setter]) => (
+            <div key={label} className="flex items-center justify-between gap-3 rounded-lg border border-[#E6EBF1] p-3.5">
+              <span className="text-sm font-medium text-[#0A1128]">{label}</span>
+              <SwitchToggle checked={value} onChange={() => setter(!value)} label={label} />
             </div>
-          </div>
-
-          <div className="rounded-lg bg-[#E8F9F2] border border-[#16C784]/30 p-4 text-xs text-[#0A1128] leading-relaxed">
-            Creating this project generates the next 14 days of queued posts across{' '}
-            {platforms.length} platform(s) and monitors{' '}
-            <span className="font-mono font-semibold">{driveFolder}</span>.
-          </div>
+          ))}
         </div>
       )}
 
-      {error && (
-        <p className="mt-4 text-xs font-medium text-red-600" role="alert">
-          {error}
-        </p>
+      {step === 6 && (
+        <div className="space-y-4">
+          <dl className="rounded-lg border border-[#E6EBF1] divide-y divide-[#E6EBF1] text-sm">
+            {[
+              ['Project', name || '—'],
+              ['Timezone', timezone],
+              ['Platforms', platforms.map((pl) => PLATFORM_META[pl].label).join(', ') || '—'],
+              ['Destinations', projectDestinationSummary({ channelBindings: bindings } as Project) || 'Decide later in project settings'],
+              ['Drive folder', driveFolder || '—'],
+              ['Stock', `${totalSets} sets · next #${formatAssetCode(nextVideoNumber)}`],
+              ['Posting times', postingTimes.join(' · ')],
+              ['Automation', `${autoDetect ? 'Auto-detect on' : 'Auto-detect off'} · ${requireApproval ? 'approval required' : 'no approval step'}`],
+            ].map(([k, v]) => (
+              <div key={k} className="flex flex-col sm:flex-row sm:justify-between gap-0.5 px-4 py-2.5">
+                <dt className="text-xs font-semibold text-[#64748B]">{k}</dt>
+                <dd className="text-[#0A1128] font-medium break-words sm:text-right">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {(conflicts.length > 0 || driveConflict) && (
+            <p className="text-xs font-medium text-red-600" role="alert">A destination or Drive folder conflict must be resolved before activating.</p>
+          )}
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-[#E8F9F2] border border-[#16C784]/30 p-3.5">
+            <span className="text-sm font-medium text-[#0A1128]">Activate project now</span>
+            <SwitchToggle checked={activate} onChange={() => setActivate(!activate)} label="Activate project now" />
+          </div>
+          <p className="text-[11px] text-[#64748B]">First Drive scan happens from Automation after creation — nothing is published during setup.</p>
+        </div>
       )}
 
+      {error && <p className="mt-4 text-xs font-medium text-red-600" role="alert">{error}</p>}
+
       <div className="mt-6 pt-5 border-t border-[#E6EBF1] flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            if (step === 1) {
-              reset();
-              onClose();
-            } else {
-              setStep((step - 1) as 1 | 2);
-            }
-          }}
-          className="px-4 py-2.5 rounded-lg border border-[#E6EBF1] text-sm font-medium text-[#0A1128] hover:bg-slate-50 min-h-[44px]"
-        >
+        <button type="button" onClick={() => (step === 1 ? close() : setStep(step - 1))}
+          className="px-4 py-2.5 rounded-lg border border-[#E6EBF1] text-sm font-medium text-[#0A1128] min-h-[44px]">
           {step === 1 ? 'Cancel' : 'Back'}
         </button>
-        <button
-          type="button"
-          onClick={handleNext}
-          className="px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold transition-colors min-h-[44px]"
-        >
-          {step === 3 ? 'Create Project' : 'Continue'}
+        <button type="button" onClick={handleNext}
+          className="px-5 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-sm font-semibold min-h-[44px]">
+          {step === 6 ? (activate ? 'Create & Activate' : 'Create Project') : 'Continue'}
         </button>
       </div>
     </Modal>
@@ -515,6 +459,16 @@ export function ContentProjectsView({
     }
     if (editPlatforms.length === 0) {
       setEditError('Select at least one platform.');
+      return;
+    }
+    const conflicts = findDestinationConflicts(projects, editBindings, editing.id);
+    if (conflicts.length) {
+      setEditError(`${conflicts[0].targetLabel} already belongs to ${conflicts[0].otherProjectName}. One destination can serve one project.`);
+      return;
+    }
+    const driveConflict = findDriveFolderConflict(projects, editFolder, editBindings, editing.id);
+    if (driveConflict) {
+      setEditError(`That Drive folder is already monitored by ${driveConflict.name}. Choose a different folder.`);
       return;
     }
     setEditError('');
@@ -643,6 +597,9 @@ export function ContentProjectsView({
                             </span>
                           )}
                         </div>
+                        {projectDestinationSummary(project) && (
+                          <p className="text-[11px] text-[#64748B] mt-1 truncate">{projectDestinationSummary(project)}</p>
+                        )}
                         <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                           {project.platforms.map((pl) => (
                             <span

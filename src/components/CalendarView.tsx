@@ -4,6 +4,7 @@ import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { MediaThumbnail, StatusIndicator } from './UiPrimitives';
 import { formatDateKey } from '../store/seedData';
 import type { Project, QueuedPost } from '../types';
+import { destinationLabel } from './projectGuards';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -208,7 +209,7 @@ export function CalendarView({
                           <span className="font-semibold shrink-0">
                             {PLATFORM_META[post.platform].short}
                           </span>
-                          <span className="truncate">{post.projectName}</span>
+                          <span className="truncate">{post.projectName} → {destinationLabel(post, projects.find((pr) => pr.id === post.projectId))}</span>
                         </div>
                       );
                     })}
@@ -286,7 +287,7 @@ export function CalendarView({
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-[#0A1128] truncate">{post.title}</p>
                       <div className="flex items-center gap-2 text-xs text-[#64748B] mt-0.5">
-                        <span className="truncate">{post.projectName}</span>
+                        <span className="truncate">{post.projectName} → {destinationLabel(post, projects.find((pr) => pr.id === post.projectId))}</span>
                         <span aria-hidden="true">·</span>
                         <span className="inline-flex items-center gap-1">
                           <PlatformIcon

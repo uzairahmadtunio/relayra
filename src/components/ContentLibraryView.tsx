@@ -13,8 +13,10 @@ import {
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { MediaThumbnail, Modal, StatusIndicator } from './UiPrimitives';
 import { INBOX_STATUS_META } from '../store/seedData';
+import { destinationLabel, projectDestinationSummary } from './projectGuards';
 import type {
   InboxPackageStatus,
+  DraftPost,
   Project,
   QueuedPost,
   SmartInboxPackage,
@@ -37,22 +39,26 @@ export function ContentLibraryView({
   packages,
   projects,
   posts,
+  drafts = [],
   onOpenAutomation,
   onOpenComposer,
 }: {
   packages: SmartInboxPackage[];
   projects: Project[];
   posts: QueuedPost[];
+  drafts?: DraftPost[];
   onOpenAutomation: () => void;
   onOpenComposer: () => void;
 }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<InboxPackageStatus | 'all'>('all');
+  const [projectFilter, setProjectFilter] = useState<string>('all');
   const [previewPkg, setPreviewPkg] = useState<SmartInboxPackage | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return packages.filter((pkg) => {
+      if (projectFilter !== 'all' && pkg.projectId !== projectFilter) return false;
       if (statusFilter !== 'all' && pkg.status !== statusFilter) return false;
       if (!q) return true;
       return (
@@ -62,7 +68,7 @@ export function ContentLibraryView({
         pkg.captionPreview.toLowerCase().includes(q)
       );
     });
-  }, [packages, search, statusFilter]);
+  }, [packages, search, statusFilter, projectFilter]);
 
   const getLinkedPosts = (pkg: SmartInboxPackage) =>
     posts.filter((p) => p.packageKey === pkg.packageKey || p.packageId === pkg.id);
@@ -112,6 +118,15 @@ export function ContentLibraryView({
           )}
         </div>
         <select
+          value={projectFilter}
+          onChange={(e) => setProjectFilter(e.target.value)}
+          aria-label="Filter library by project"
+          className="rounded-lg border border-[#E6EBF1] bg-white px-3.5 py-2 text-sm text-[#0A1128] min-h-[42px] sm:w-52"
+        >
+          <option value="all">All projects</option>
+          {projects.map((pr) => <option key={pr.id} value={pr.id}>{pr.name}</option>)}
+        </select>
+        <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as InboxPackageStatus | 'all')}
           aria-label="Filter library by status"
@@ -142,12 +157,13 @@ export function ContentLibraryView({
               : 'Try clearing your search term or switching back to all statuses.'}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-            {(search || statusFilter !== 'all') && (
+            {(search || statusFilter !== 'all' || projectFilter !== 'all') && (
               <button
                 type="button"
                 onClick={() => {
                   setSearch('');
                   setStatusFilter('all');
+                  setProjectFilter('all');
                 }}
                 className="px-4 py-2.5 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#0A1128] min-h-[42px]"
               >
@@ -193,7 +209,9 @@ export function ContentLibraryView({
 
                 <div className="p-5 flex-1 flex flex-col gap-3">
                   <div className="space-y-1">
-                    <p className="text-xs font-medium text-[#64748B]">{pkg.projectName}</p>
+                    <p className="text-xs font-medium text-[#64748B]">{pkg.projectName}
+                      {(() => { const pr = projects.find((x) => x.id === pkg.projectId); const sum = pr ? projectDestinationSummary(pr) : ''; return sum ? <span> → {sum}</span> : null; })()}
+                    </p>
                     <h2 className="font-display text-base font-bold text-[#0A1128] leading-snug line-clamp-2">
                       {pkg.title}
                     </h2>
@@ -256,6 +274,37 @@ export function ContentLibraryView({
             );
           })}
         </div>
+      )}
+
+      {(drafts.length > 0 || posts.length > 0) && (
+        <section className="card-surface overflow-hidden" aria-label="Drafts and scheduled posts">
+          <div className="px-5 py-4 border-b border-[#E6EBF1]">
+            <h2 className="font-display text-base font-bold text-[#101828]">Drafts &amp; scheduled</h2>
+            <p className="text-xs text-[#64748B] mt-0.5">Same entries as Queue and Calendar — project → exact destination.</p>
+          </div>
+          <div className="divide-y divide-[#E6EBF1]">
+            {drafts.filter((d) => projectFilter === 'all' || d.projectId === projectFilter).map((d) => (
+              <div key={d.id} className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#101828] truncate">{d.title || 'Untitled draft'}</p>
+                  <p className="text-xs text-[#64748B]">{d.projectName} · {d.platforms.map((pl) => PLATFORM_META[pl].label).join(', ')}</p>
+                </div>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">Draft</span>
+              </div>
+            ))}
+            {[...posts].sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor))
+              .filter((post) => projectFilter === 'all' || post.projectId === projectFilter)
+              .slice(0, 30).map((post) => (
+              <div key={post.id} className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#101828] truncate">{post.title}</p>
+                  <p className="text-xs text-[#64748B]">{post.projectName} → {destinationLabel(post, projects.find((pr) => pr.id === post.projectId))} · {post.dateKey} {post.timeSlot}</p>
+                </div>
+                <StatusIndicator status={post.status} />
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Package Preview Modal */}
@@ -341,7 +390,7 @@ export function ContentLibraryView({
                             platform={post.platform}
                             className={`w-4 h-4 ${PLATFORM_META[post.platform].iconColor}`}
                           />
-                          <span>{PLATFORM_META[post.platform].label}</span>
+                          <span>{PLATFORM_META[post.platform].label} · {destinationLabel(post, proj)}</span>
                           <span className="text-xs font-mono text-[#64748B] tabular-nums">
                             {post.dateKey} · {post.timeSlot}
                           </span>
