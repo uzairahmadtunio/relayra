@@ -10,6 +10,7 @@ import {
   ContentProjectsView,
   CreateProjectWizardModal,
 } from './components/ContentProjectsView';
+import { IdeasView } from './components/IdeasView';
 import { DashboardView } from './components/DashboardView';
 import { IntegrationsView } from './components/IntegrationsView';
 import { ProjectMappingView } from './components/ProjectMappingView';
@@ -23,7 +24,7 @@ import { DEFAULT_WORKSPACE_ID } from './store/seedData';
 import { useRelayraStore } from './store/useRelayraStore';
 import type { AppView, SettingsTab } from './types';
 
-const APP_VIEWS: AppView[] = ['landing','auth','dashboard','content','library','composer','calendar','queue','analytics','automation','team','integrations','mapping','settings'];
+const APP_VIEWS: AppView[] = ['landing','auth','dashboard','content','library','composer','calendar','queue','analytics','automation','team','integrations','mapping','ideas','settings'];
 const SETTINGS_TABS: SettingsTab[] = ['profile','billing','notifications','workspace'];
 function viewFromHash(): AppView | null {
   const seg = window.location.hash.replace(/^#\/?/, '').split('/')[0];
@@ -73,6 +74,7 @@ export default function App() {
     authenticateWithGoogle,
     signOutUser,
     completeOnboarding,
+    saveIdea, deleteIdea, saveSignature, deleteSignature, saveHashtagGroup, deleteHashtagGroup, saveLabel, deleteLabel, saveBrandVoice, deleteBrandVoice, saveMediaAlbum, deleteMediaAlbum, addAlbumItem, deleteAlbumItem, setWorkspacePostingTimes,
     resetDemoData,
     loadDemoWorkspace,
     scheduleDriveSet,
@@ -178,6 +180,7 @@ export default function App() {
   const [wizardOpen, setWizardOpen] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
   const [composerInitialDate, setComposerInitialDate] = useState<string | undefined>(undefined);
+  const [composerIdea, setComposerIdea] = useState<any>(null);
   const [visitedViews, setVisitedViews] = useState<Set<AppView>>(() => new Set());
   const [viewLoading, setViewLoading] = useState(true);
 
@@ -231,6 +234,14 @@ export default function App() {
     () => state.drafts.filter((d) => wsProjectIds.has(d.projectId)),
     [state.drafts, wsProjectIds]
   );
+
+  const wsIdeas = (state.ideas||[]).filter(i=>i.workspaceId===state.activeWorkspaceId);
+  const wsSignatures=(state.signatures||[]).filter(i=>i.workspaceId===state.activeWorkspaceId);
+  const wsHashtagGroups=(state.hashtagGroups||[]).filter(i=>i.workspaceId===state.activeWorkspaceId);
+  const wsLabels=(state.labels||[]).filter(i=>i.workspaceId===state.activeWorkspaceId);
+  const wsVoices=(state.brandVoices||[]).filter(i=>i.workspaceId===state.activeWorkspaceId);
+  const wsAlbums=(state.mediaAlbums||[]).filter(i=>i.workspaceId===state.activeWorkspaceId);
+  const activeWorkspace=state.workspaces.find(w=>w.id===state.activeWorkspaceId);
 
   // Global project switcher scope (reset if project/workspace changes away)
   const effectiveProjectId =
@@ -387,7 +398,14 @@ export default function App() {
                   setComposerInitialDate(undefined);
                   setView('composer');
                 }}
+                albums={wsAlbums} voices={wsVoices} onSaveAlbum={saveMediaAlbum} onDeleteAlbum={deleteMediaAlbum}
+                onAddAlbumItem={addAlbumItem} onDeleteAlbumItem={deleteAlbumItem} onSaveVoice={saveBrandVoice} onDeleteVoice={deleteBrandVoice}
               />
+            )}
+
+            {view === 'ideas' && (
+              <IdeasView ideas={wsIdeas} projects={wsProjects} onSave={saveIdea} onDelete={deleteIdea}
+                onSendToComposer={(idea)=>{setComposerIdea(idea); setComposerInitialDate(undefined); setView('composer');}} />
             )}
 
             {view === 'composer' && (
@@ -418,6 +436,11 @@ export default function App() {
                   onDeleteDraft={deleteDraft}
                   onGoToQueue={() => setView('queue')}
                   onGoToCalendar={() => setView('calendar')}
+                  signatures={wsSignatures} hashtagGroups={wsHashtagGroups} labels={wsLabels} brandVoices={wsVoices}
+                  defaultPostingTimes={activeWorkspace?.defaultPostingTimes||[]} initialIdea={composerIdea}
+                  onSaveSignature={saveSignature} onDeleteSignature={deleteSignature}
+                  onSaveHashtagGroup={saveHashtagGroup} onDeleteHashtagGroup={deleteHashtagGroup}
+                  onSaveLabel={saveLabel} onDeleteLabel={deleteLabel}
                 />
               )
             )}
@@ -518,6 +541,8 @@ export default function App() {
                 onDisconnectAllAccounts={disconnectAllAccounts}
                 onResetDemo={state.isDemo ? resetDemoData : undefined}
                 onSignOut={handleSignOut}
+                defaultPostingTimes={activeWorkspace?.defaultPostingTimes||[]}
+                onSetPostingTimes={setWorkspacePostingTimes}
               />
             )}
           </>

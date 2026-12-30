@@ -14,6 +14,7 @@ export type AppView =
   | 'team'
   | 'integrations'
   | 'mapping'
+  | 'ideas'
   | 'settings';
 
 export type SettingsTab = 'profile' | 'billing' | 'notifications' | 'workspace';
@@ -39,7 +40,18 @@ export interface Workspace {
   id: string;
   name: string;
   createdAt: string;
+  defaultPostingTimes?: string[];
 }
+
+export type IdeaStatus = 'idea' | 'drafting' | 'ready' | 'done';
+export interface ContentIdea { id:string; workspaceId:string; projectId?:string; title:string; notes:string; status:IdeaStatus; labels:string[]; createdAt:string; updatedAt:string; }
+export interface CaptionSignature { id:string; workspaceId:string; name:string; text:string; }
+export interface HashtagGroup { id:string; workspaceId:string; name:string; hashtags:string; }
+export interface ContentLabel { id:string; workspaceId:string; name:string; color:string; }
+export interface BrandVoice { id:string; workspaceId:string; name:string; tone:string; audience:string; doList:string; dontList:string; sampleCaption:string; }
+export interface MediaAlbumItem { id:string; name:string; url:string; kind:'image'|'video'|'link'; addedAt:string; }
+export interface MediaAlbum { id:string; workspaceId:string; name:string; items:MediaAlbumItem[]; createdAt:string; }
+export interface RecurrenceRule { frequency:'daily'|'weekly'; occurrences:number; }
 
 // --- Multi-account connections ---------------------------------------------
 // One workspace can connect many accounts per provider (several Gmails,
@@ -129,6 +141,9 @@ export interface QueuedPost {
   errorMessage?: string;
   views?: number;
   engagement?: number;
+  labels?: string[];
+  firstComment?: string;
+  recurrence?: RecurrenceRule;
 }
 
 export interface DraftPost {
@@ -142,6 +157,8 @@ export interface DraftPost {
   time: string;
   thumbnail: string;
   updatedAt: string;
+  labels?: string[];
+  firstComment?: string;
 }
 
 export interface DriveFolderMonitor {
@@ -321,6 +338,12 @@ export interface RelayraState {
   notifications: NotificationSettings;
   notificationItems: NotificationItem[];
   billing: BillingState;
+  ideas: ContentIdea[];
+  signatures: CaptionSignature[];
+  hashtagGroups: HashtagGroup[];
+  labels: ContentLabel[];
+  brandVoices: BrandVoice[];
+  mediaAlbums: MediaAlbum[];
   onboardingCompleted: boolean;
   isDemo?: boolean;
   lastUpdated: string;
