@@ -1,3 +1,8 @@
+import avatarUzairImg from '../assets/images/avatar_uzair_1798543402476.jpg';
+import thumbAestixImg from '../assets/images/thumb_aestix_007_1798543404057.jpg';
+import thumbShowstopperImg from '../assets/images/thumb_showstopper_86_1798543404765.jpg';
+import thumbBrandriseImg from '../assets/images/thumb_brandrise_41_1798543404580.jpg';
+import thumbNoorImg from '../assets/images/thumb_noor_islam_1798543403800.jpg';
 import type {
   ActivityEvent,
   AutomationRule,
@@ -37,12 +42,14 @@ export function isValidSetRange(totalSets: number, nextVideoNumber: number): boo
   );
 }
 
+// Imported (not '/src/...' strings) so Vite bundles them into production —
+// raw source paths 404 on the deployed site and left the landing hero blank.
 export const ASSETS = {
-  avatarUzair: '/src/assets/images/avatar_uzair_1798543402476.jpg',
-  thumbAestix: '/src/assets/images/thumb_aestix_007_1798543404057.jpg',
-  thumbShowstopper: '/src/assets/images/thumb_showstopper_86_1798543404765.jpg',
-  thumbBrandrise: '/src/assets/images/thumb_brandrise_41_1798543404580.jpg',
-  thumbNoor: '/src/assets/images/thumb_noor_islam_1798543403800.jpg',
+  avatarUzair: avatarUzairImg,
+  thumbAestix: thumbAestixImg,
+  thumbShowstopper: thumbShowstopperImg,
+  thumbBrandrise: thumbBrandriseImg,
+  thumbNoor: thumbNoorImg,
 };
 
 export const PLAN_LIMITS: Record<
