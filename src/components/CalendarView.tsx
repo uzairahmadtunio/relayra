@@ -27,6 +27,7 @@ export function CalendarView({
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
   const [projectFilter, setProjectFilter] = useState<string>('all');
   const [calView,setCalView]=useState<'month'|'week'|'day'|'feed'>('month');
+  const [hideTimes,setHideTimes]=useState(()=>{try{return localStorage.getItem('relayra-cal-hide-times')==='1';}catch{return false;}}); const toggleHideTimes=(v:boolean)=>{setHideTimes(v);try{localStorage.setItem('relayra-cal-hide-times',v?'1':'0');}catch{}};
   const [dragId,setDragId]=useState<string|null>(null); const [dropKey,setDropKey]=useState<string|null>(null); const [dragMsg,setDragMsg]=useState('');
   const dropOnDay=(key:string)=>{ if(!dragId||!onReschedule)return; const post=posts.find(x=>x.id===dragId);
     if(post&&post.dateKey!==key){ const ok=onReschedule(dragId,key); setDragMsg(ok?`Moved "${post.title}" to ${key} (${post.timeSlot}).`:'Could not move — the new slot must be in the future and the entry editable.'); if(ok)setSelectedDateKey(key); }
@@ -137,6 +138,7 @@ export function CalendarView({
               className={`px-3.5 py-1.5 rounded-md text-xs font-semibold capitalize min-h-[36px] ${calView===v?'bg-white text-[#101828] shadow-xs':'text-[#64748B]'}`}>{v}</button>))}
         </div>
         <span className="text-[11px] text-[#64748B]">Drag a scheduled post chip onto another day to reschedule (same time).</span>
+        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#101828] cursor-pointer min-h-[36px]"><input type="checkbox" checked={hideTimes} onChange={e=>toggleHideTimes(e.target.checked)} className="w-4 h-4 accent-[#16C784]"/>Hide timeslots</label>
         {dragMsg && <span className="text-[11px] font-semibold text-[#0F9D68]" role="status">{dragMsg}</span>}
       </div>
 
@@ -164,7 +166,11 @@ export function CalendarView({
           </div>
           {selectedPosts.length===0 ? <div className="p-8 text-center space-y-3"><p className="text-sm font-semibold text-[#101828]">No posts this day</p>
             <button type="button" onClick={()=>onOpenComposerForDate(selectedDateKey)} className="px-4 py-2 rounded-xl bg-[#16C784] text-[#101828] text-xs font-bold min-h-[38px]">Schedule Post</button></div>
-          : <div className="divide-y divide-[#E6EBF1]">{selectedPosts.map(post=>(
+          : <div className="divide-y divide-[#E6EBF1]">
+            {!hideTimes && Array.from({length:24},(_,h)=>{const hh=String(h).padStart(2,'0'); const slot=selectedPosts.filter(x=>x.timeSlot.startsWith(hh+':')); return (
+              <div key={hh} className="flex gap-3 px-4 py-1.5 items-start"><span className="text-[11px] font-mono tabular-nums text-[#94A3B8] w-12 shrink-0 pt-1">{hh}:00</span>
+              <div className="flex-1 min-w-0 space-y-1">{slot.length?slot.map(post=><p key={post.id} className="text-xs font-semibold text-[#101828] break-words">{post.timeSlot} · {post.title} <span className="font-normal text-[#64748B]">({PLATFORM_META[post.platform].label})</span></p>):<p className="text-[11px] text-[#CBD5E1]">—</p>}</div></div>);})}
+            {hideTimes && selectedPosts.map(post=>(
             <div key={post.id} className="p-4 flex items-center gap-3"><span className="text-xs font-mono font-bold tabular-nums w-12 shrink-0">{post.timeSlot}</span>
               <MediaThumbnail src={post.thumbnail} alt={post.title}/>
               <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-[#101828] break-words">{post.title}</p>
@@ -183,7 +189,7 @@ export function CalendarView({
                 <div key={post.id} draggable={post.status==='scheduled'||post.status==='paused'} onDragStart={()=>setDragId(post.id)} onDragEnd={()=>{setDragId(null);setDropKey(null);}}
                   title="Drag to another day to reschedule"
                   className="px-2 py-1.5 rounded-lg border border-[#E6EBF1] bg-[#F5F7FA] text-[11px] cursor-grab active:cursor-grabbing">
-                  <span className="font-mono tabular-nums font-semibold">{post.timeSlot}</span> {PLATFORM_META[post.platform].short} · <span className="break-words">{post.title}</span>
+                  {!hideTimes&&<span className="font-mono tabular-nums font-semibold">{post.timeSlot} </span>}{PLATFORM_META[post.platform].short} · <span className="break-words">{post.title}</span>
                 </div>))}
               {dayPosts.length===0&&<p className="text-[11px] text-[#94A3B8]">Empty</p>}
             </div>);})}
@@ -289,7 +295,7 @@ export function CalendarView({
                             className="w-1.5 h-1.5 rounded-full shrink-0"
                             style={{ backgroundColor: post.status === 'failed' ? '#DC2626' : accent }}
                           />
-                          <span className="font-mono tabular-nums shrink-0">{post.timeSlot}</span>
+                          {!hideTimes&&<span className="font-mono tabular-nums shrink-0">{post.timeSlot}</span>}
                           <span className="font-semibold shrink-0">
                             {PLATFORM_META[post.platform].short}
                           </span>

@@ -166,6 +166,9 @@ export function ToastViewport({
               {toast.description && (
                 <p className="text-xs text-slate-300 mt-1 leading-relaxed">{toast.description}</p>
               )}
+              {toast.actionLabel && toast.onAction && (
+                <button type="button" onClick={toast.onAction} className="mt-2 px-3 py-1.5 rounded-lg bg-[#16C784] text-[#101828] text-xs font-bold min-h-[32px]">{toast.actionLabel}</button>
+              )}
             </div>
             <button
               type="button"
