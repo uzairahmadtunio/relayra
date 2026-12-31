@@ -545,6 +545,7 @@ export default function App() {
                 onDisconnectAllAccounts={disconnectAllAccounts}
                 onResetDemo={state.isDemo ? resetDemoData : undefined}
                 onSignOut={handleSignOut}
+                isDemo={Boolean(state.isDemo)}
                 defaultPostingTimes={activeWorkspace?.defaultPostingTimes||[]}
                 onSetPostingTimes={setWorkspacePostingTimes}
               />
