@@ -110,6 +110,46 @@ export function ProjectMappingView({
     draft && baseline && JSON.stringify(draft) !== JSON.stringify(baseline)
   );
 
+  // A platform with no connected destination can never be ON: seed/legacy
+  // projects may list Instagram/TikTok in `platforms` while no account is
+  // connected, which previously rendered an ON toggle next to a disabled
+  // "No account connected" select. Force those rows off (and disabled)
+  // once connections have loaded, in both draft and baseline so the
+  // initial view shows no phantom unsaved changes.
+  const destinationCounts: Record<RowKey, number> = {
+    youtube: conns.google.reduce((n, c) => n + (c.channels?.length || 0), 0),
+    instagram: conns.meta.reduce((n, c) => n + (c.instagram?.length || 0), 0),
+    facebook: conns.meta.reduce((n, c) => n + (c.pages?.length || 0), 0),
+    tiktok: conns.tiktok.length,
+    drive: conns.google.length,
+  };
+  const { youtube: ytCount, instagram: igCount, facebook: fbCount, tiktok: ttCount, drive: driveCount } =
+    destinationCounts;
+  useEffect(() => {
+    if (conns.loading || !draft) return;
+    const counts: Record<RowKey, number> = {
+      youtube: ytCount,
+      instagram: igCount,
+      facebook: fbCount,
+      tiktok: ttCount,
+      drive: driveCount,
+    };
+    const clean = (d: Draft): Draft => ({
+      ...d,
+      platforms: d.platforms.filter((p) => counts[p] > 0),
+      driveEnabled: counts.drive > 0 ? d.driveEnabled : false,
+    });
+    const cleanedDraft = clean(draft);
+    if (JSON.stringify(cleanedDraft) !== JSON.stringify(draft)) setDraft(cleanedDraft);
+    if (baseline) {
+      const cleanedBaseline = clean(baseline);
+      if (JSON.stringify(cleanedBaseline) !== JSON.stringify(baseline)) {
+        setBaseline(cleanedBaseline);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conns.loading, ytCount, igCount, fbCount, ttCount, driveCount, draftForId]);
+
   // Bindings as they would be saved: Drive toggle off clears the Drive
   // binding; a platform toggle off keeps its binding but drops the platform.
   const savedBindings: ChannelBindings = useMemo(() => {
@@ -181,6 +221,8 @@ export function ProjectMappingView({
   };
 
   const toggleRow = (key: RowKey) => {
+    // No connected destination => forced off; never toggle on.
+    if (!conns.loading && destinationCounts[key] === 0) return;
     setSaveError('');
     setDraft((d) => {
       if (!d) return d;
@@ -412,12 +454,21 @@ export function ProjectMappingView({
       onPushToast('Drive folder already used', msg, 'warning');
       return;
     }
+    // Persist the forced-off state too: platforms with no connected
+    // destination (e.g. Instagram/TikTok with no account) are dropped.
+    const platformsToSave = draft.platforms.filter((p) => destinationCounts[p] > 0);
+    const draftToSave: Draft = {
+      ...draft,
+      platforms: platformsToSave,
+      driveEnabled: destinationCounts.drive > 0 ? draft.driveEnabled : false,
+    };
     onUpdateProject(selected.id, {
       channelBindings: savedBindings,
-      platforms: draft.platforms,
+      platforms: platformsToSave,
       driveFolder: driveFolderOut,
     });
-    setBaseline(draft);
+    setDraft(draftToSave);
+    setBaseline(draftToSave);
     setSaveError('');
     onPushToast(
       'Project mapping saved',
@@ -512,13 +563,18 @@ export function ProjectMappingView({
             {rows.map((row) => {
               const value = currentValue(row.key);
               const staleAssignment = Boolean(value) && !row.options.some((o) => o.value === value);
-              const enabled =
-                row.key === 'drive'
-                  ? draft.driveEnabled && driveConnectionPresent
-                  : draft.platforms.includes(row.key) && !staleAssignment;
               // Keep a saved assignment visible even if its account is no
               // longer in the connected list, so it is never silently lost.
               const hasCurrent = staleAssignment;
+              const noDestinations = !conns.loading && row.options.length === 0 && !hasCurrent;
+              // Force OFF when there is no destination to publish to, even
+              // if the saved project still lists the platform (initial
+              // Instagram/TikTok ON bug).
+              const enabled =
+                !noDestinations &&
+                (row.key === 'drive'
+                  ? draft.driveEnabled && driveConnectionPresent
+                  : draft.platforms.includes(row.key) && !staleAssignment);
               const options = hasCurrent
                 ? [
                     {
@@ -528,7 +584,6 @@ export function ProjectMappingView({
                     ...row.options,
                   ]
                 : row.options;
-              const noDestinations = !conns.loading && row.options.length === 0 && !hasCurrent;
               const rowConflicts =
                 row.key === 'drive'
                   ? []
@@ -654,13 +709,9 @@ export function ProjectMappingView({
                   <span className="ml-auto sm:ml-0 shrink-0">
                     <SwitchToggle
                       checked={enabled}
-                      disabled={
-                        conns.loading ||
-                        staleAssignment ||
-                        (noDestinations && !enabled)
-                      }
+                      disabled={conns.loading || staleAssignment || noDestinations}
                       title={
-                        noDestinations && !enabled
+                        noDestinations
                           ? `Connect a ${row.providerName} account first — ${row.name} cannot be enabled with no account`
                           : undefined
                       }
