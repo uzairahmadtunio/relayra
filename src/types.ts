@@ -44,7 +44,10 @@ export interface Workspace {
 }
 
 export type IdeaStatus = 'idea' | 'drafting' | 'ready' | 'done';
-export interface ContentIdea { id:string; workspaceId:string; projectId?:string; title:string; notes:string; status:IdeaStatus; labels:string[]; createdAt:string; updatedAt:string; }
+export interface IdeaNote { id:string; author:string; text:string; createdAt:string; }
+export interface ContentIdea { id:string; workspaceId:string; projectId?:string; title:string; notes:string; status:IdeaStatus; labels:string[]; assignee?:string; ideaNotes?:IdeaNote[]; createdAt:string; updatedAt:string; }
+export interface LinkPreview { url:string; title?:string; description?:string; image?:string; siteName?:string; }
+export type PublishMode='publish'|'schedule'|'auto'|'recycle'|'draft';
 export interface CaptionSignature { id:string; workspaceId:string; name:string; text:string; }
 export interface HashtagGroup { id:string; workspaceId:string; name:string; hashtags:string; }
 export interface ContentLabel { id:string; workspaceId:string; name:string; color:string; }
@@ -145,6 +148,8 @@ export interface QueuedPost {
   labels?: string[];
   firstComment?: string;
   recurrence?: RecurrenceRule;
+  linkPreview?: LinkPreview;
+  publishMode?: PublishMode;
 }
 
 export interface DraftPost {
@@ -161,6 +166,7 @@ export interface DraftPost {
   labels?: string[];
   firstComment?: string;
   platformCaptions?: Partial<Record<Platform, string>>;
+  linkPreview?: LinkPreview;
 }
 
 export interface DriveFolderMonitor {
@@ -255,6 +261,8 @@ export interface ToastMessage {
   title: string;
   description?: string;
   variant: 'success' | 'info' | 'warning' | 'error';
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 export interface AutomationConfig {

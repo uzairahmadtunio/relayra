@@ -45,6 +45,7 @@ export default function App() {
     createManualPost,
     saveDraft,
     deleteDraft,
+    renameLabel,
     markPostPublished,
     retryPost,
     deletePost,
@@ -405,7 +406,7 @@ export default function App() {
             )}
 
             {view === 'ideas' && (
-              <IdeasView ideas={wsIdeas} projects={wsProjects} onSave={saveIdea} onDelete={deleteIdea}
+              <IdeasView ideas={wsIdeas} projects={wsProjects} team={state.team} currentUser={state.user.name} onSave={saveIdea} onDelete={deleteIdea}
                 onSendToComposer={(idea)=>{setComposerIdea(idea); setComposerInitialDate(undefined); setView('composer');}} />
             )}
 
@@ -441,7 +442,7 @@ export default function App() {
                   defaultPostingTimes={activeWorkspace?.defaultPostingTimes||[]} initialIdea={composerIdea}
                   onSaveSignature={saveSignature} onDeleteSignature={deleteSignature}
                   onSaveHashtagGroup={saveHashtagGroup} onDeleteHashtagGroup={deleteHashtagGroup}
-                  onSaveLabel={saveLabel} onDeleteLabel={deleteLabel}
+                  onSaveLabel={saveLabel} onDeleteLabel={deleteLabel} onRenameLabel={renameLabel}
                 />
               )
             )}
