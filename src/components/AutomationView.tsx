@@ -229,7 +229,8 @@ export function AutomationView({
         <button
           type="button"
           onClick={handleScan}
-          disabled={scanning}
+          disabled={scanning || conns.loading || conns.google.length === 0}
+          title={conns.google.length === 0 ? 'Connect a Google account first — there is no Drive to scan yet' : undefined}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#16C784] hover:bg-[#12B074] text-[#101828] text-xs font-bold transition-colors min-h-[42px] self-start sm:self-auto disabled:opacity-70 shadow-sm"
         >
           <RefreshCw className={`w-4 h-4 ${scanning ? 'animate-spin' : ''}`} />
@@ -321,13 +322,15 @@ export function AutomationView({
                 <div className="min-w-0">
                   <h2 className="font-display text-base font-bold text-[#101828]">Google Drive</h2>
                   <p className="text-xs text-[#64748B] break-words">
-                    {conns.google.length
-                      ? `${conns.google.length} account${conns.google.length === 1 ? '' : 's'} connected`
-                      : automation.connectedEmail}
+                    {conns.loading
+                      ? 'Checking connection…'
+                      : conns.google.length
+                        ? `${conns.google.length} account${conns.google.length === 1 ? '' : 's'} connected`
+                        : 'No Google account connected in this browser session'}
                   </p>
                 </div>
               </div>
-              <span className="text-[11px] font-semibold text-[#0F9D68] bg-[#E8F9F2] px-2.5 py-1 rounded-full border border-[#16C784]/30 whitespace-nowrap">
+              <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border whitespace-nowrap ${conns.google.length ? 'text-[#0F9D68] bg-[#E8F9F2] border-[#16C784]/30' : 'text-amber-800 bg-amber-50 border-amber-200'}`}>
                 {conns.loading ? 'Checking…' : conns.google.length ? 'Connected' : 'Not connected'}
               </span>
             </div>
@@ -419,7 +422,9 @@ export function AutomationView({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-bold text-[#101828] break-words">{project.name}</p>
                       <span className="text-[11px] text-[#64748B] font-mono break-words">
-                        {monitor ? `${monitor.path} · synced ${monitor.lastSyncedAt}` : project.driveFolder}
+                        {conns.google.length === 0
+                          ? `${project.driveFolder || 'No folder set'} · not synced (Drive not connected)`
+                          : monitor ? `${monitor.path} · synced ${monitor.lastSyncedAt}` : project.driveFolder}
                       </span>
                     </div>
                     <ul className="mt-3 space-y-2">
@@ -434,8 +439,8 @@ export function AutomationView({
                               <span className="text-[#64748B] tabular-nums"> · {row.count} files</span>
                             )}
                           </span>
-                          <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border whitespace-nowrap ${project.active ? 'bg-[#E8F9F2] text-[#0F9D68] border-[#16C784]/30' : 'bg-slate-100 text-[#64748B] border-slate-200'}`}>
-                            {project.active ? 'Active' : 'Paused'}
+                          <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border whitespace-nowrap ${conns.google.length === 0 ? 'bg-amber-50 text-amber-800 border-amber-200' : project.active ? 'bg-[#E8F9F2] text-[#0F9D68] border-[#16C784]/30' : 'bg-slate-100 text-[#64748B] border-slate-200'}`}>
+                            {conns.google.length === 0 ? 'Not connected' : project.active ? 'Active' : 'Paused'}
                           </span>
                         </li>
                       ))}
@@ -500,7 +505,9 @@ export function AutomationView({
               <button
                 type="button"
                 onClick={handleScan}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#101828] text-white text-xs font-semibold min-h-[40px]"
+                disabled={conns.loading || conns.google.length === 0}
+                title={conns.google.length === 0 ? 'Connect a Google account first' : undefined}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#101828] text-white text-xs font-semibold min-h-[40px] disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <RefreshCw className="w-3.5 h-3.5 text-[#16C784]" />
                 Scan Drive Folders

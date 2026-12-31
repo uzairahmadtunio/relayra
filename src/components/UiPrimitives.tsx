@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { CheckCircle2, Info, AlertTriangle, XCircle, X } from 'lucide-react';
 import type { PostStatus, ToastMessage } from '../types';
 
@@ -7,11 +7,13 @@ export function SwitchToggle({
   onChange,
   label,
   disabled = false,
+  title,
 }: {
   checked: boolean;
   onChange: () => void;
   label: string;
   disabled?: boolean;
+  title?: string;
 }) {
   return (
     <button
@@ -19,6 +21,7 @@ export function SwitchToggle({
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      title={title}
       disabled={disabled}
       onClick={onChange}
       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -90,6 +93,15 @@ export function Modal({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
+  // Escape closes every modal (audit: Escape did nothing).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
   if (!open) return null;
   return (
     <div

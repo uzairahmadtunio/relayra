@@ -30,6 +30,7 @@ export function SettingsBillingView({
   onSignOut,
   defaultPostingTimes = [],
   onSetPostingTimes,
+  isDemo = false,
 }: {
   tab: SettingsTab;
   onTabChange: (tab: SettingsTab) => void;
@@ -48,6 +49,7 @@ export function SettingsBillingView({
   onSignOut: () => void;
   defaultPostingTimes?: string[];
   onSetPostingTimes?: (times:string[])=>void;
+  isDemo?: boolean;
 }) {
   const [name, setName] = useState(user.name);
   const [workspaceName, setWorkspaceName] = useState(user.workspaceName);
@@ -295,9 +297,11 @@ export function SettingsBillingView({
 
           <div className="card-surface p-6 space-y-5">
             <div>
-              <h3 className="font-display text-lg font-bold text-[#0A1128]">Live Workspace Usage</h3>
+              <h3 className="font-display text-lg font-bold text-[#0A1128]">{isDemo ? 'Demo Sample Usage' : 'Live Workspace Usage'}</h3>
               <p className="text-xs text-[#64748B] mt-0.5">
-                Calculated directly from your active queue, indexed Drive sets, and team roster.
+                {isDemo
+                  ? 'These numbers come from the demo sample data only — they are not your real usage and do not count against any plan.'
+                  : 'Calculated directly from your active queue, indexed Drive sets, and team roster.'}
               </p>
             </div>
             <div className="grid md:grid-cols-3 gap-6">

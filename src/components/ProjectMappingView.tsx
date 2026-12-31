@@ -654,7 +654,16 @@ export function ProjectMappingView({
                   <span className="ml-auto sm:ml-0 shrink-0">
                     <SwitchToggle
                       checked={enabled}
-                      disabled={conns.loading || staleAssignment || (row.key === 'drive' && conns.google.length === 0)}
+                      disabled={
+                        conns.loading ||
+                        staleAssignment ||
+                        (noDestinations && !enabled)
+                      }
+                      title={
+                        noDestinations && !enabled
+                          ? `Connect a ${row.providerName} account first — ${row.name} cannot be enabled with no account`
+                          : undefined
+                      }
                       onChange={() => toggleRow(row.key)}
                       label={`${enabled ? 'Disable' : 'Enable'} ${row.name} for ${selected.name}`}
                     />

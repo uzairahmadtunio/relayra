@@ -315,7 +315,7 @@ export function AppShell({
   };
 
   const renderSidebarContent = () => (
-    <div className="flex flex-col h-full max-h-dvh overflow-hidden overscroll-contain bg-[#0A1128] text-white">
+    <div className="flex flex-col h-full max-h-dvh overflow-y-auto overscroll-contain bg-[#0A1128] text-white">
       {/* Brand: Logo click -> Landing Page */}
       <div className="h-16 px-5 flex items-center justify-between border-b border-white/[0.07] shrink-0">
         <button
@@ -416,7 +416,7 @@ export function AppShell({
       </div>
 
       {/* Nav Links */}
-      <nav aria-label="Primary sidebar navigation" className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-4">
+      <nav aria-label="Primary sidebar navigation" className="flex-1 px-3 py-3 space-y-4">
         <div className="space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -426,7 +426,7 @@ export function AppShell({
                 key={item.id}
                 type="button"
                 onClick={() => handleNav(item.id)}
-                className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors min-h-[42px] whitespace-nowrap ${
+                className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors min-h-[42px] ${
                   active
                     ? 'bg-[#16C784] text-[#0A1128] font-semibold'
                     : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
@@ -434,7 +434,7 @@ export function AppShell({
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Icon className="w-4.5 h-4.5 shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  <span className="break-words leading-snug">{item.label}</span>
                 </span>
                 {item.id === 'automation' && attentionCount > 0 && (
                   <span
@@ -463,7 +463,7 @@ export function AppShell({
                   key={item.id}
                   type="button"
                   onClick={() => handleNav(item.id)}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors min-h-[42px] whitespace-nowrap ${
+                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors min-h-[42px] ${
                     active
                       ? 'bg-[#16C784] text-[#0A1128] font-semibold'
                       : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
@@ -471,7 +471,7 @@ export function AppShell({
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <Icon className="w-4.5 h-4.5 shrink-0" />
-                    <span className="truncate">{item.label}</span>
+                    <span className="break-words leading-snug">{item.label}</span>
                   </span>
                   {item.id === 'queue' && failedCount > 0 && (
                     <span
@@ -497,7 +497,9 @@ export function AppShell({
             <Sparkles className="w-4 h-4 text-[#16C784]" />
           </div>
           <p className="mt-1.5 text-xs text-slate-300 leading-relaxed tabular-nums">
-            {postsUsed} / {billing.postsLimit} queue entries used.
+            {isDemo
+              ? `Demo sample: ${postsUsed} / ${billing.postsLimit} queue entries — not your real usage.`
+              : `${postsUsed} / ${billing.postsLimit} queue entries used.`}
           </p>
           <div className="mt-3 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
             <div

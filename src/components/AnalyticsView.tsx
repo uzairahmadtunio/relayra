@@ -112,8 +112,8 @@ export function AnalyticsView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 min-w-0">
+        <div className="min-w-0">
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0A1128]">
             Analytics
           </h1>
@@ -123,7 +123,7 @@ export function AnalyticsView({
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start shrink-0">
           {([
             { id: '7d', label: '7 Days' },
             { id: '30d', label: '30 Days' },
@@ -158,8 +158,8 @@ export function AnalyticsView({
                 active ? 'ring-2 ring-[#16C784] border-[#16C784]' : 'hover:border-slate-300'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-[#64748B]">{card.label}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium text-[#64748B] break-words min-w-0">{card.label}</p>
                 <span
                   className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${
                     card.isSample
@@ -173,15 +173,15 @@ export function AnalyticsView({
               <p className="mt-3 font-display text-3xl font-bold text-[#0A1128] tabular-nums tracking-tight">
                 {card.value}
               </p>
-              <p className="mt-2 text-xs text-[#64748B]">{card.note}</p>
+              <p className="mt-2 text-xs text-[#64748B] break-words leading-relaxed">{card.note}</p>
             </button>
           );
         })}
       </div>
 
       {/* Line Chart + Live Platform Bars */}
-      <div className="grid lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-8 card-surface p-6 flex flex-col">
+      <div className="grid lg:grid-cols-12 gap-4 sm:gap-6 items-stretch min-w-0">
+        <div className="lg:col-span-8 card-surface p-4 sm:p-6 flex flex-col min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
             <div>
               <h2 className="font-display text-lg font-bold text-[#0A1128]">{metricLabel} Trend</h2>
@@ -203,13 +203,15 @@ export function AnalyticsView({
           </div>
           <div className="h-[290px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={realQueueSeries} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+              <LineChart data={realQueueSeries} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E6EBF1" vertical={false} />
                 <XAxis
                   dataKey="date"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: '#64748B', fontSize: 12 }}
+                  interval="preserveStartEnd"
+                  minTickGap={24}
+                  tick={{ fill: '#64748B', fontSize: 11 }}
                 />
                 <YAxis
                   axisLine={false}
@@ -240,7 +242,7 @@ export function AnalyticsView({
           </div>
         </div>
 
-        <div className="lg:col-span-4 card-surface p-6 flex flex-col justify-between">
+        <div className="lg:col-span-4 card-surface p-4 sm:p-6 flex flex-col justify-between min-w-0">
           <div>
             <div className="flex items-center justify-between gap-2 mb-1">
               <h2 className="font-display text-lg font-bold text-[#0A1128]">Platform Share</h2>
@@ -254,7 +256,7 @@ export function AnalyticsView({
             <div className="space-y-5">
               {platformBars.map((item) => (
                 <div key={item.platform} className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
                     <span className="inline-flex items-center gap-2 font-semibold text-[#0A1128]">
                       <PlatformIcon
                         platform={item.platform}
@@ -298,7 +300,7 @@ export function AnalyticsView({
       </div>
 
       {/* Per-platform insights: honest placeholders, no invented numbers */}
-      <section className="card-surface p-6" aria-label="Platform insights status">
+      <section className="card-surface p-4 sm:p-6" aria-label="Platform insights status">
         <h2 className="font-display text-lg font-bold text-[#0A1128]">Platform insights</h2>
         <p className="text-xs text-[#64748B] mt-0.5 mb-4">Views, watch time and engagement per platform appear here only after that platform's insights API is connected and approved. Until then each platform shows its real queue count and “—” for audience metrics.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

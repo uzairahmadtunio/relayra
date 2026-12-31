@@ -24,6 +24,7 @@ export function AuthScreen({
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -235,6 +236,30 @@ export function AuthScreen({
                 />
               </div>
 
+              {mode === 'login' && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowForgot((v) => !v)}
+                    aria-expanded={showForgot}
+                    className="text-xs font-semibold text-[#0F9D68] hover:underline underline-offset-2 min-h-[32px]"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              )}
+              {mode === 'login' && showForgot && (
+                <div className="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2.5 text-[11px] text-amber-900" role="note">
+                  <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>
+                    Honest answer: password-reset emails are not available yet, so we cannot
+                    email you a reset link. Email/password accounts are stored only in this
+                    browser, and a forgotten local password cannot be recovered or reset from
+                    here. Use Continue with Google above with the same email — that signs you
+                    into the same workspace without this password.
+                  </span>
+                </div>
+              )}
               {mode === 'login' && (
                 <div className="flex items-start gap-2 rounded-lg bg-[#F5F7FA] border border-[#E6EBF1] px-3 py-2.5 text-[11px] text-[#475569]">
                   <Info className="w-3.5 h-3.5 text-[#0F9D68] shrink-0 mt-0.5" />
