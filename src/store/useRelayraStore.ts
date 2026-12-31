@@ -331,12 +331,12 @@ export function useRelayraStore() {
   }, []);
 
   const pushToast = useCallback(
-    (title: string, description?: string, variant: ToastMessage['variant'] = 'success') => {
+    (title: string, description?: string, variant: ToastMessage['variant'] = 'success', action?: { label: string; onAction: () => void }) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setToasts((prev) => [...prev.slice(-3), { id, title, description, variant }]);
+      setToasts((prev) => [...prev.slice(-3), { id, title, description, variant, actionLabel: action?.label, onAction: action ? () => { action.onAction(); setToasts((prev) => prev.filter((t) => t.id !== id)); } : undefined }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 4000);
+      }, action ? 8000 : 4000);
     },
     []
   );
@@ -673,6 +673,7 @@ export function useRelayraStore() {
       firstComment?: string;
       recurrence?: RecurrenceRule;
       platformCaptions?: Partial<Record<Platform, string>>;
+      linkPreview?: import('../types').LinkPreview; publishMode?: import('../types').PublishMode;
     }) => {
       const existing = stateRef.current.projects.find((p) => p.id === payload.projectId);
       if (!existing) {
@@ -750,6 +751,8 @@ export function useRelayraStore() {
             labels: payload.labels || [],
             firstComment: payload.firstComment?.trim() || undefined,
             recurrence: payload.recurrence,
+            linkPreview: payload.linkPreview,
+            publishMode: payload.publishMode,
           });
         });
         }
@@ -820,6 +823,7 @@ export function useRelayraStore() {
       labels?: string[];
       firstComment?: string;
       platformCaptions?: Partial<Record<Platform, string>>;
+      linkPreview?: import('../types').LinkPreview;
     }) => {
       setState((prev) => {
         const project = prev.projects.find((p) => p.id === payload.projectId) ?? prev.projects[0];
@@ -837,6 +841,7 @@ export function useRelayraStore() {
           labels: payload.labels || [],
           firstComment: payload.firstComment?.trim() || undefined,
           platformCaptions: payload.platformCaptions,
+          linkPreview: payload.linkPreview,
         };
         const exists = prev.drafts.some((d) => d.id === draft.id);
         const nextDrafts = exists
@@ -866,11 +871,13 @@ export function useRelayraStore() {
 
   const deleteDraft = useCallback(
     (draftId: string) => {
+      const removed = stateRef.current.drafts.find((d) => d.id === draftId);
       setState((prev) => ({
         ...prev,
         drafts: prev.drafts.filter((d) => d.id !== draftId),
       }));
-      pushToast('Draft deleted', undefined, 'info');
+      pushToast('Draft deleted', removed ? `"${removed.title}"` : undefined, 'info',
+        removed ? { label: 'Undo', onAction: () => setState((prev) => prev.drafts.some((d) => d.id === removed.id) ? prev : { ...prev, drafts: [removed, ...prev.drafts] }) } : undefined);
     },
     [pushToast]
   );
@@ -1615,14 +1622,19 @@ export function useRelayraStore() {
 
 
   const uid=(pre:string)=>`${pre}-${Date.now()}-${Math.random().toString(36).slice(2,6)}`;
-  const saveIdea=useCallback((v:any)=>{ if(!v.title?.trim())return; setState(prev=>{const item={id:v.id||uid('idea'),workspaceId:prev.activeWorkspaceId,projectId:v.projectId||undefined,title:v.title.trim(),notes:v.notes||'',status:v.status||'idea',labels:v.labels||[],createdAt:v.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()}; return {...prev,ideas:prev.ideas.some(i=>i.id===item.id)?prev.ideas.map(i=>i.id===item.id?item:i):[item,...prev.ideas]};}); pushToast('Idea saved',undefined,'info');},[pushToast]);
+  const saveIdea=useCallback((v:any)=>{ if(!v.title?.trim())return; setState(prev=>{const item={id:v.id||uid('idea'),workspaceId:prev.activeWorkspaceId,projectId:v.projectId||undefined,title:v.title.trim(),notes:v.notes||'',status:v.status||'idea',labels:v.labels||[],assignee:v.assignee||undefined,ideaNotes:Array.isArray(v.ideaNotes)?v.ideaNotes:[],createdAt:v.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()}; return {...prev,ideas:prev.ideas.some(i=>i.id===item.id)?prev.ideas.map(i=>i.id===item.id?item:i):[item,...prev.ideas]};}); pushToast('Idea saved',undefined,'info');},[pushToast]);
   const deleteIdea=useCallback((id:string)=>setState(prev=>({...prev,ideas:prev.ideas.filter(i=>i.id!==id)})),[]);
   const saveSignature=useCallback((name:string,text:string)=>{if(name.trim()&&text.trim())setState(prev=>({...prev,signatures:[{id:uid('sig'),workspaceId:prev.activeWorkspaceId,name:name.trim(),text:text.trim()},...prev.signatures]}));},[]);
   const deleteSignature=useCallback((id:string)=>setState(prev=>({...prev,signatures:prev.signatures.filter(i=>i.id!==id)})),[]);
   const saveHashtagGroup=useCallback((name:string,hashtags:string)=>{if(name.trim()&&hashtags.trim())setState(prev=>({...prev,hashtagGroups:[{id:uid('hash'),workspaceId:prev.activeWorkspaceId,name:name.trim(),hashtags:hashtags.trim()},...prev.hashtagGroups]}));},[]);
   const deleteHashtagGroup=useCallback((id:string)=>setState(prev=>({...prev,hashtagGroups:prev.hashtagGroups.filter(i=>i.id!==id)})),[]);
   const saveLabel=useCallback((name:string,color:string)=>{if(name.trim())setState(prev=>prev.labels.some(l=>l.workspaceId===prev.activeWorkspaceId&&l.name.toLowerCase()===name.trim().toLowerCase())?prev:{...prev,labels:[{id:uid('label'),workspaceId:prev.activeWorkspaceId,name:name.trim(),color},...prev.labels]});},[]);
-  const deleteLabel=useCallback((id:string)=>setState(prev=>({...prev,labels:prev.labels.filter(i=>i.id!==id)})),[]);
+  const deleteLabel=useCallback((id:string)=>setState(prev=>{const lab=prev.labels.find(i=>i.id===id); if(!lab)return prev; const strip=(arr?:string[])=>arr?.filter(x=>x!==lab.name);
+    return {...prev,labels:prev.labels.filter(i=>i.id!==id),posts:prev.posts.map(x=>({...x,labels:strip(x.labels)})),drafts:prev.drafts.map(x=>({...x,labels:strip(x.labels)})),ideas:prev.ideas.map(x=>({...x,labels:strip(x.labels)||[]}))};}),[]);
+  const renameLabel=useCallback((id:string,name:string,color?:string)=>{const clean=name.trim(); if(!clean)return; setState(prev=>{const lab=prev.labels.find(i=>i.id===id); if(!lab)return prev;
+    if(prev.labels.some(l=>l.id!==id&&l.workspaceId===prev.activeWorkspaceId&&l.name.toLowerCase()===clean.toLowerCase()))return prev;
+    const swap=(arr?:string[])=>arr?.map(x=>x===lab.name?clean:x);
+    return {...prev,labels:prev.labels.map(l=>l.id===id?{...l,name:clean,color:color||l.color}:l),posts:prev.posts.map(x=>({...x,labels:swap(x.labels)})),drafts:prev.drafts.map(x=>({...x,labels:swap(x.labels)})),ideas:prev.ideas.map(x=>({...x,labels:swap(x.labels)||[]}))};});},[]);
   const saveBrandVoice=useCallback((v:any)=>{if(!v.name?.trim())return; setState(prev=>{const item={id:v.id||uid('voice'),workspaceId:prev.activeWorkspaceId,name:v.name.trim(),tone:v.tone||'',audience:v.audience||'',doList:v.doList||'',dontList:v.dontList||'',sampleCaption:v.sampleCaption||''}; return {...prev,brandVoices:prev.brandVoices.some(i=>i.id===item.id)?prev.brandVoices.map(i=>i.id===item.id?item:i):[item,...prev.brandVoices]};}); pushToast('Brand voice saved',undefined,'info');},[pushToast]);
   const deleteBrandVoice=useCallback((id:string)=>setState(prev=>({...prev,brandVoices:prev.brandVoices.filter(i=>i.id!==id)})),[]);
   const saveMediaAlbum=useCallback((name:string)=>{if(name.trim())setState(prev=>({...prev,mediaAlbums:[{id:uid('album'),workspaceId:prev.activeWorkspaceId,name:name.trim(),items:[],createdAt:new Date().toISOString()},...prev.mediaAlbums]}));},[]);
@@ -2216,7 +2228,7 @@ export function useRelayraStore() {
     authenticateWithGoogle,
     signOutUser,
     completeOnboarding,
-    saveIdea, deleteIdea, saveSignature, deleteSignature, saveHashtagGroup, deleteHashtagGroup, saveLabel, deleteLabel, saveBrandVoice, deleteBrandVoice, saveMediaAlbum, deleteMediaAlbum, addAlbumItem, deleteAlbumItem, setWorkspacePostingTimes,
+    saveIdea, deleteIdea, saveSignature, deleteSignature, saveHashtagGroup, deleteHashtagGroup, saveLabel, deleteLabel, renameLabel, saveBrandVoice, deleteBrandVoice, saveMediaAlbum, deleteMediaAlbum, addAlbumItem, deleteAlbumItem, setWorkspacePostingTimes,
     resetDemoData,
     loadDemoWorkspace,
   };
