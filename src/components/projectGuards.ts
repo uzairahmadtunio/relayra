@@ -42,7 +42,16 @@ export function findDestinationConflicts(
 }
 
 export function normalizeDriveFolder(folder: string): string {
-  return folder.trim().toLowerCase().replace(/\\/g, '/').replace(/\/+$/, '').replace(/^\/+/, '');
+  return folder.trim().toLowerCase().replace(/\\/g, '/').replace(/\/{2,}/g, '/')
+    .replace(/\s*\/\s*/g, '/').replace(/\/+$/, '').replace(/^\/+/, '');
+}
+
+/** Folder id from a raw id or a Drive URL (.../folders/<id>...), else ''. */
+export function extractDriveFolderId(value: string): string {
+  const v = (value || '').trim();
+  const url = /\/folders\/([A-Za-z0-9_-]{10,})/.exec(v);
+  if (url) return url[1];
+  return /^[A-Za-z0-9_-]{20,}$/.test(v) ? v : '';
 }
 
 /** Same Drive folder (same account + folder id, or same normalized path). */
@@ -53,17 +62,17 @@ export function findDriveFolderConflict(
   excludeProjectId?: string
 ): Project | null {
   const myPath = normalizeDriveFolder(driveFolder || '');
-  const myFolderId = bindings?.drive?.folderId || '';
+  const myFolderId = bindings?.drive?.folderId || extractDriveFolderId(driveFolder || '');
   const myConn = bindings?.drive?.connectionId || '';
   for (const p of projects) {
     if (p.id === excludeProjectId) continue;
-    const otherFolderId = p.channelBindings?.drive?.folderId || '';
+    const otherFolderId = p.channelBindings?.drive?.folderId || extractDriveFolderId(p.driveFolder || '');
     const otherConn = p.channelBindings?.drive?.connectionId || '';
-    if (myFolderId && otherFolderId && myFolderId === otherFolderId && (!myConn || !otherConn || myConn === otherConn)) {
-      return p;
-    }
+    // Drive folder ids are globally unique: same id = same folder,
+    // even when reached through a different connected account.
+    if (myFolderId && otherFolderId && myFolderId === otherFolderId) return p;
     const otherPath = normalizeDriveFolder(p.driveFolder || '');
-    if (myPath && otherPath && myPath === otherPath) {
+    if (!myFolderId && !otherFolderId && myPath && otherPath && myPath === otherPath) {
       // Same path on a *different* Drive account is a different folder.
       if (myConn && otherConn && myConn !== otherConn) continue;
       return p;

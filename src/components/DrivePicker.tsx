@@ -3,7 +3,7 @@ import { AlertTriangle, CalendarClock, CheckCircle2, FileText, Film, Folder, Ima
 import type { Project } from '../types';
 import { connectionDisplayName, useConnections } from './connections';
 
-type DriveFolder = { id: string; name: string };
+type DriveFolder = { id: string; name: string; path?: string };
 type ScanSet = {
   number: number;
   video: { id: string; name: string } | null;
@@ -12,6 +12,8 @@ type ScanSet = {
   captionText: string | null;
   ambiguous?: Record<string, { id: string; name: string }[]>;
   complete: boolean;
+  readyToPublish?: boolean;
+  missing?: string[];
 };
 type ScanResult = {
   sets: ScanSet[];
@@ -193,7 +195,7 @@ export function DrivePicker({
     <div className="card-surface overflow-hidden">
       <div className="px-6 py-4 border-b border-[#E6EBF1]">
         <h2 className="font-display text-base font-bold text-[#0A1128]">Google Drive Folder</h2>
-        <p className="text-xs text-[#64748B] mt-0.5">Choose a folder from your connected Google Drive to scan real numbered sets (001.mp4 · 001.jpg · 001.txt).</p>
+        <p className="text-xs text-[#64748B] mt-0.5">Choose a folder from your connected Google Drive to scan real numbered sets recursively (001.mp4 · Video-43.mp4 · m001.mp4 + f001.png · dm-001.txt optional).</p>
         <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2">Note: scheduled Drive sets are stored server-side for the daily cron and also publish from this browser when due. On the free plan the server check runs once a day, so exact-minute publishing needs RELAYRA open.</p>
       </div>
       <div className="px-6 py-5 space-y-4">
@@ -225,7 +227,7 @@ export function DrivePicker({
               </select>
               <select value={folderId} onChange={(e) => setFolderId(e.target.value)} className="flex-1 min-h-[42px] rounded-lg border border-[#E6EBF1] px-3 text-sm text-[#0A1128] bg-white" aria-label="Select Drive folder">
                 <option value="">Select a folder ({folders.length} folders)</option>
-                {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                {folders.map((f) => <option key={f.id} value={f.id}>{f.path || f.name}</option>)}
               </select>
               <button type="button" onClick={runScan} disabled={!folderId || scanning} className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0A1128] hover:bg-[#121D3D] text-white text-xs font-semibold min-h-[42px] disabled:opacity-50">
                 <RefreshCw className={`w-4 h-4 text-[#16C784] ${scanning ? 'animate-spin' : ''}`} />
@@ -251,9 +253,11 @@ export function DrivePicker({
                         <span className={set.caption ? 'text-[#0F9D68]' : 'text-slate-300'} title={set.caption?.name || 'Caption missing'}><FileText className="w-4 h-4" /></span>
                         <span className="truncate text-[#475569]">{set.video?.name || set.cover?.name || set.caption?.name || 'Ambiguous — please check'}</span>
                       </span>
-                      {set.complete
-                        ? <span className="text-[11px] font-semibold text-[#0F9D68] bg-[#E8F9F2] px-2 py-0.5 rounded-md inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Ready</span>
-                        : <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md">Incomplete</span>}
+{set.complete
+                        ? <span className="text-[11px] font-semibold text-[#0F9D68] bg-[#E8F9F2] px-2 py-0.5 rounded-md inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Ready{!set.caption ? ' · caption optional' : ''}</span>
+                        : set.readyToPublish
+                          ? <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md">Publishable · cover missing</span>
+                          : <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md">Incomplete</span>}
                       <button type="button" disabled={!set.video || !onScheduleDriveSet || youtubeProjects.length === 0} onClick={() => {
                         const pid = projectId || youtubeProjects[0]?.id;
                         if (!pid || !set.video || !onScheduleDriveSet) return;

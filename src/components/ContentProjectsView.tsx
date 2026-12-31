@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -70,7 +70,22 @@ export function CreateProjectWizardModal({
   const [requireApproval, setRequireApproval] = useState(true);
   const [activate, setActivate] = useState(true);
   const [error, setError] = useState('');
+  const [driveFolders, setDriveFolders] = useState<{ id: string; name: string; path?: string }[]>([]);
+  const [foldersState, setFoldersState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const conns = useConnections();
+  const driveConnectionId = bindings.drive?.connectionId || conns.google[0]?.id || '';
+
+  // Real folder picker: list folders from the chosen Drive account.
+  useEffect(() => {
+    if (!open || step !== 4 || !driveConnectionId) return;
+    let cancelled = false;
+    setFoldersState('loading');
+    fetch(`/api/drive/folders?connectionId=${encodeURIComponent(driveConnectionId)}`)
+      .then(async (r) => { if (!r.ok) throw new Error('folders'); return r.json(); })
+      .then((d) => { if (!cancelled) { setDriveFolders(d.folders || []); setFoldersState('ready'); } })
+      .catch(() => { if (!cancelled) { setDriveFolders([]); setFoldersState('error'); } });
+    return () => { cancelled = true; };
+  }, [open, step, driveConnectionId]);
 
   const reset = () => {
     setStep(1); setName(''); setDescription(''); setTimezone('Asia/Karachi');
@@ -269,13 +284,26 @@ export function CreateProjectWizardModal({
           <label className="block"><span className={labelCls}>Google Drive account</span>
             <select value={bindings.drive?.connectionId || ''}
               onChange={(e) => { const conn = conns.google.find((c) => c.id === e.target.value);
-                setBindings((b) => ({ ...b, drive: conn ? { connectionId: conn.id, accountLabel: conn.accountLabel, folderId: b.drive?.folderId || '', folderName: b.drive?.folderName || '' } : undefined })); }}
+                setBindings((b) => ({ ...b, drive: conn ? { connectionId: conn.id, accountLabel: conn.accountLabel, folderId: '', folderName: '' } : undefined })); setDriveFolder(''); }}
               className={inputCls}>
               <option value="">Decide later (default connected Drive)</option>
               {conns.google.map((c) => <option key={c.id} value={c.id}>{connectionDisplayName(c)}</option>)}
             </select></label>
-          <div><label className={labelCls}>Drive root folder</label>
-            <input value={driveFolder} onChange={(e) => setDriveFolder(e.target.value)} placeholder="Paste folder ID or type folder path" className={`${inputCls} font-mono`} /></div>
+          <div><label className={labelCls}>Pick a folder from Drive</label>
+            <select value={bindings.drive?.folderId || ''} disabled={!driveConnectionId || foldersState === 'loading'}
+              onChange={(e) => {
+                const folder = driveFolders.find((f) => f.id === e.target.value);
+                const conn = conns.google.find((c) => c.id === driveConnectionId);
+                if (!folder || !conn) return;
+                setBindings((b) => ({ ...b, drive: { connectionId: conn.id, accountLabel: conn.accountLabel, folderId: folder.id, folderName: folder.path || folder.name } }));
+                setDriveFolder(folder.path || folder.name);
+              }} className={inputCls}>
+              <option value="">{!driveConnectionId ? 'Connect a Google account first' : foldersState === 'loading' ? 'Loading folders…' : foldersState === 'error' ? 'Folders could not load — paste an ID below' : `Select a folder (${driveFolders.length} found)`}</option>
+              {driveFolders.map((f) => <option key={f.id} value={f.id}>{f.path || f.name}</option>)}
+            </select>
+            <p className="text-[11px] text-[#64748B] mt-1">Same-named folders show their full path, and the exact folder ID is saved so duplicates are caught.</p></div>
+          <div><label className={labelCls}>Drive root folder (or paste ID / path)</label>
+            <input value={driveFolder} onChange={(e) => { setDriveFolder(e.target.value); setBindings((b) => b.drive ? { ...b, drive: { ...b.drive, folderId: '', folderName: '' } } : b); }} placeholder="Paste folder ID or type folder path" className={`${inputCls} font-mono`} /></div>
           {driveConflict && (
             <p className="text-xs font-medium text-red-600 flex gap-1.5" role="alert">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -289,9 +317,7 @@ export function CreateProjectWizardModal({
             ))}
           </div>
           <p className="rounded-lg bg-[#F5F7FA] border border-[#E6EBF1] p-3.5 text-xs text-[#64748B]">
-            Numbered sets match <span className="font-mono font-semibold text-[#101828]">{videosDir}/001.mp4</span>,{' '}
-            <span className="font-mono font-semibold text-[#101828]">{coversDir}/001.jpg</span>,{' '}
-            <span className="font-mono font-semibold text-[#101828]">{captionsDir}/001.txt</span>.
+            Sets match recursively, e.g. <span className="font-mono font-semibold text-[#101828]">{videosDir}/Video-43.mp4</span> or <span className="font-mono font-semibold text-[#101828]">m001.mp4</span> + <span className="font-mono font-semibold text-[#101828]">{coversDir}/f001.png</span>; <span className="font-mono font-semibold text-[#101828]">dm-001.txt</span> caption is optional.
           </p>
         </div>
       )}

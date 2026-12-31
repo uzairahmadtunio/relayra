@@ -11,7 +11,7 @@ import {
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import type { ActivityEvent, Platform, QueuedPost } from '../types';
 
-type MetricKey = 'queued' | 'views' | 'engagement';
+type MetricKey = 'queued' | 'success' | 'views' | 'engagement';
 const PLATFORMS: Platform[] = ['youtube', 'instagram', 'tiktok', 'facebook'];
 
 export function AnalyticsView({
@@ -51,20 +51,23 @@ export function AnalyticsView({
       .slice(0, range === '7d' ? 7 : 10);
 
     if (sorted.length === 0) {
-      return [{ date: 'No data', queued: 0, views: 0, engagement: 0 }];
+      return [{ date: 'No data', queued: 0, success: null, views: null, engagement: null }];
     }
 
-    return sorted.map(([dateKey, count]) => ({
-      date: dateKey.slice(5),
-      queued: count,
-      // No insights API connected yet: report real zeros, never sample numbers.
-      views: posts
-        .filter((p) => p.dateKey === dateKey)
-        .reduce((sum, p) => sum + (p.views || 0), 0),
-      engagement: posts
-        .filter((p) => p.dateKey === dateKey)
-        .reduce((sum, p) => sum + (p.engagement || 0), 0),
-    }));
+    return sorted.map(([dateKey, count]) => {
+      const day = posts.filter((p) => p.dateKey === dateKey);
+      const published = day.filter((p) => p.status === 'published').length;
+      const failed = day.filter((p) => p.status === 'failed').length;
+      const attempts = published + failed;
+      return {
+        date: dateKey.slice(5),
+        queued: count,
+        // No attempts / no insights API = null (shown as —), never a fake 0.
+        success: attempts > 0 ? Math.round((published / attempts) * 1000) / 10 : null,
+        views: null,
+        engagement: null,
+      };
+    });
   }, [posts, range]);
 
   const cards: {
@@ -82,6 +85,25 @@ export function AnalyticsView({
       tag: 'Live',
       isSample: false,
       note: `${activities.length} logged workspace actions`,
+    },
+    {
+      key: 'success',
+      label: 'Publish Success',
+      value: (() => {
+        const published = posts.filter((p) => p.status === 'published').length;
+        const failed = posts.filter((p) => p.status === 'failed').length;
+        const attempts = published + failed;
+        return attempts > 0 ? `${Math.round((published / attempts) * 1000) / 10}%` : '—';
+      })(),
+      tag: 'Live',
+      isSample: false,
+      note: (() => {
+        const published = posts.filter((p) => p.status === 'published').length;
+        const failed = posts.filter((p) => p.status === 'failed').length;
+        return published + failed > 0
+          ? `${published} of ${published + failed} publish attempts`
+          : 'No publish attempts yet — not 0%';
+      })(),
     },
     {
       key: 'views',
@@ -104,11 +126,13 @@ export function AnalyticsView({
   const metricLabel =
     metric === 'queued'
       ? 'Queued Entries'
+      : metric === 'success'
+      ? 'Publish Success %'
       : metric === 'views'
       ? 'Views'
       : 'Engagement';
 
-  const isSampleMetric = metric !== 'queued';
+  const isSampleMetric = metric === 'views' || metric === 'engagement';
 
   return (
     <div className="space-y-6">
@@ -146,7 +170,7 @@ export function AnalyticsView({
       </div>
 
       {/* 3 Metric Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {cards.map((card) => {
           const active = metric === card.key;
           return (
@@ -234,6 +258,7 @@ export function AnalyticsView({
                   name={metricLabel}
                   stroke="#16C784"
                   strokeWidth={2.75}
+                  connectNulls={false}
                   dot={{ r: 3.5, fill: '#0A1128', stroke: '#16C784', strokeWidth: 2 }}
                   activeDot={{ r: 5.5, fill: '#16C784', stroke: '#FFFFFF', strokeWidth: 2 }}
                 />
