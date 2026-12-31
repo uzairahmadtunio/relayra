@@ -127,7 +127,8 @@ export interface QueuedPost {
   timeSlot: string;
   status: PostStatus;
   thumbnail: string;
-  source: 'drive-auto' | 'inbox-approved' | 'manual' | 'drive-scheduled';
+  source: 'drive-auto' | 'inbox-approved' | 'manual' | 'drive-scheduled' | 'csv-import';
+  platformCaptions?: Partial<Record<Platform, string>>;
   driveFileId?: string;
   coverFileId?: string;
   // Multi-account routing: exact connection + target chosen for this post.
@@ -159,6 +160,7 @@ export interface DraftPost {
   updatedAt: string;
   labels?: string[];
   firstComment?: string;
+  platformCaptions?: Partial<Record<Platform, string>>;
 }
 
 export interface DriveFolderMonitor {

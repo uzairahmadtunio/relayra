@@ -49,6 +49,7 @@ export default function App() {
     retryPost,
     deletePost,
     updateQueuedPost,
+    bulkImportPosts,
     setQueuedPostStatus,
     updateAutomation,
     toggleAutomationRule,
@@ -451,6 +452,7 @@ export default function App() {
                 projects={wsProjects}
                 onOpenComposerForDate={openComposerForDate}
                 onRetry={retryPost}
+                onReschedule={(id,dateKey)=>{const post=wsPosts.find(x=>x.id===id);return post?updateQueuedPost(id,{dateKey,timeSlot:post.timeSlot}):false;}}
               />
             )}
 
@@ -469,6 +471,7 @@ export default function App() {
                   setView('composer');
                 }}
                 onOpenAutomation={() => setView('automation')}
+                onBulkImport={bulkImportPosts}
               />
             )}
 

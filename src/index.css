@@ -94,3 +94,17 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Dark mode: html.dark set by AppShell toggle (persisted). Overrides the
+   light surfaces used across views; navy sidebar/emerald stay as brand. */
+html.dark body { background: #0B1220; color: #E2E8F0; }
+html.dark .card-surface { background: #111C30; border-color: #22304D; box-shadow: 0 10px 28px -14px rgba(0,0,0,.6); }
+html.dark [class*="bg-[#F5F7FA]"], html.dark [class*="bg-[#F8FAFC]"], html.dark [class*="bg-[#FAFBFD]"] { background-color: #0B1220 !important; }
+html.dark [class*="bg-white"] { background-color: #111C30 !important; }
+html.dark [class*="text-[#101828]"], html.dark [class*="text-[#0A1128]"] { color: #F1F5F9 !important; }
+html.dark [class*="text-[#64748B]"], html.dark [class*="text-[#475569]"], html.dark [class*="text-[#334155]"] { color: #94A3B8 !important; }
+html.dark [class*="border-[#E6EBF1]"], html.dark [class*="divide-[#E6EBF1]"] > * { border-color: #22304D !important; }
+html.dark input, html.dark select, html.dark textarea { background-color: #0F1A2E; color: #F1F5F9; border-color: #22304D; }
+html.dark [class*="bg-slate-100"], html.dark [class*="bg-slate-200"] { background-color: #1E2C47 !important; }
+html.dark [class*="bg-[#E8F9F2]"] { background-color: rgba(22,199,132,.14) !important; }
+html.dark header { background-color: rgba(11,18,32,.95) !important; border-color: #22304D !important; }
