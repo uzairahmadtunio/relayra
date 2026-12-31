@@ -13,12 +13,23 @@ export async function folders(req, res) {
     const folders = await driveList(
       auth.accessToken,
       "mimeType = 'application/vnd.google-apps.folder' and trashed = false",
-      'files(id,name,modifiedTime)'
+      'files(id,name,modifiedTime,parents)'
     );
     sendJson(res, 200, {
       connectionId: auth.data.connectionId || null,
       accountLabel: auth.data.accountLabel || auth.data.email || null,
-      folders: folders.map((f) => ({ id: f.id, name: f.name })),
+      folders: (() => {
+        const byId = new Map(folders.map((f) => [f.id, f]));
+        const pathOf = (f, seen = new Set()) => {
+          if (!f || seen.has(f.id)) return f?.name || '';
+          seen.add(f.id);
+          const parent = (f.parents || []).map((id) => byId.get(id)).find(Boolean);
+          return parent ? `${pathOf(parent, seen)}/${f.name}` : f.name;
+        };
+        return folders
+          .map((f) => ({ id: f.id, name: f.name, parentId: f.parents?.[0] || null, path: pathOf(f) }))
+          .sort((a, b) => a.path.localeCompare(b.path));
+      })(),
     });
   } catch (e) {
     sendJson(res, e.status || 502, {
@@ -33,14 +44,22 @@ const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 function classify(file) {
   const name = (file.name || '').toLowerCase();
-  if ((file.mimeType || '').startsWith('video/')) return 'video';
-  if ((file.mimeType || '').startsWith('image/')) return 'cover';
-  if (file.mimeType === 'text/plain' || name.endsWith('.txt')) return 'caption';
+  const mime = file.mimeType || '';
+  if (mime.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv|avi)$/.test(name)) return 'video';
+  if (mime.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/.test(name)) return 'cover';
+  if (mime === 'text/plain' || name.endsWith('.txt')) return 'caption';
   return null;
 }
 
-function leadingNumber(name) {
-  const m = /^\s*0*(\d+)/.exec(name || '');
+// Accepts 001, Video-43, video_43_final, m001, f001, dm-001,
+// cover-001, caption001, thumb_001. A bare date-like name is not a set.
+export function extractSetNumber(name) {
+  const stem = (name || '').replace(/\.[^.]+$/, '').trim();
+  let m = /^(?:[a-z]{1,12}[-_ ]?)?0*(\d{1,6})$/i.exec(stem);
+  if (m) return parseInt(m[1], 10);
+  m = /^(?:video|vid|clip|reel|short|post|set|cover|caption|thumb(?:nail)?|image|photo|dm|m|f)[-_ ]0*(\d{1,6})(?:[-_ ].*)?$/i.exec(stem);
+  if (m) return parseInt(m[1], 10);
+  m = /^0*(\d{1,6})[-_ ](?:final|edit|copy|v\d+)$/i.exec(stem);
   return m ? parseInt(m[1], 10) : null;
 }
 
@@ -56,23 +75,31 @@ export async function scan(req, res) {
     return sendJson(res, 400, { error: 'invalid_folder', message: 'folderId sahi nahi hai.' });
   }
   try {
-    const children = await driveList(
-      auth.accessToken,
-      `'${folderId.replace(/'/g, "\\'")}' in parents and trashed = false`
-    );
-    // One level deep: files inside subfolders (Videos/ Covers/ Captions/) count too.
-    let files = children.filter((f) => f.mimeType !== FOLDER_MIME);
-    const subfolders = children.filter((f) => f.mimeType === FOLDER_MIME);
-    for (const sub of subfolders) {
-      const inner = await driveList(
+    // Recursive scan (bounded): nested project folders such as
+    // Project/2026/Videos, Project/Covers/PNG all count. Visited folder
+    // and file ids prevent shortcut/cycle duplicates.
+    const files = [];
+    const seenFolders = new Set();
+    const seenFiles = new Set();
+    const queue = [{ id: folderId, path: '', depth: 0 }];
+    while (queue.length && seenFolders.size < 500 && files.length < 20000) {
+      const current = queue.shift();
+      if (seenFolders.has(current.id)) continue;
+      seenFolders.add(current.id);
+      const children = await driveList(
         auth.accessToken,
-        `'${sub.id.replace(/'/g, "\\'")}' in parents and trashed = false`
+        `'${current.id.replace(/'/g, "\\'")}' in parents and trashed = false`
       );
-      files.push(
-        ...inner
-          .filter((f) => f.mimeType !== FOLDER_MIME)
-          .map((f) => ({ ...f, sourceFolder: sub.name }))
-      );
+      for (const child of children) {
+        if (child.mimeType === FOLDER_MIME) {
+          if (current.depth < 8) {
+            queue.push({ id: child.id, path: current.path ? `${current.path}/${child.name}` : child.name, depth: current.depth + 1 });
+          }
+        } else if (!seenFiles.has(child.id)) {
+          seenFiles.add(child.id);
+          files.push({ ...child, sourceFolder: current.path || undefined, sourcePath: current.path ? `${current.path}/${child.name}` : child.name });
+        }
+      }
     }
 
     const byNumber = new Map();
@@ -80,7 +107,7 @@ export async function scan(req, res) {
     for (const file of files) {
       const kind = classify(file);
       if (!kind) continue;
-      const number = leadingNumber(file.name);
+      const number = extractSetNumber(file.name);
       if (number === null) {
         unnumbered.push({ id: file.id, name: file.name, kind });
         continue;
@@ -96,7 +123,7 @@ export async function scan(req, res) {
       // Never guess: if a slot has 2+ candidates it stays empty + ambiguous list.
       const pick = (arr) =>
         arr.length === 1
-          ? { id: arr[0].id, name: arr[0].name, size: Number(arr[0].size || 0) }
+          ? { id: arr[0].id, name: arr[0].name, size: Number(arr[0].size || 0), sourcePath: arr[0].sourcePath || arr[0].name }
           : null;
       const ambiguous = {};
       for (const kind of ['video', 'cover', 'caption']) {
@@ -122,7 +149,12 @@ export async function scan(req, res) {
         caption,
         captionText,
         ambiguous: Object.keys(ambiguous).length ? ambiguous : undefined,
-        complete: Boolean(video && cover && caption),
+        // Caption .txt is optional: video + cover is a complete set,
+        // and a lone video is still publishable (title from filename).
+        complete: Boolean(video && cover),
+        readyToPublish: Boolean(video),
+        captionOptional: true,
+        missing: [!video && 'video', !cover && 'cover'].filter(Boolean),
       });
     }
 
