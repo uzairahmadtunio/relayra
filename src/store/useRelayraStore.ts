@@ -672,6 +672,7 @@ export function useRelayraStore() {
       labels?: string[];
       firstComment?: string;
       recurrence?: RecurrenceRule;
+      platformCaptions?: Partial<Record<Platform, string>>;
     }) => {
       const existing = stateRef.current.projects.find((p) => p.id === payload.projectId);
       if (!existing) {
@@ -736,7 +737,8 @@ export function useRelayraStore() {
             videoNumber: project.nextVideoNumber,
             assetCode: 'MAN',
             title: payload.title.trim() || payload.caption.trim().slice(0, 48),
-            caption: payload.caption.trim(),
+            caption: (payload.platformCaptions?.[platform]?.trim() || payload.caption.trim()),
+            platformCaptions: payload.platformCaptions,
             platform,
             platforms: [platform],
             scheduledFor: occDate.toISOString(),
@@ -817,6 +819,7 @@ export function useRelayraStore() {
       thumbnail?: string;
       labels?: string[];
       firstComment?: string;
+      platformCaptions?: Partial<Record<Platform, string>>;
     }) => {
       setState((prev) => {
         const project = prev.projects.find((p) => p.id === payload.projectId) ?? prev.projects[0];
@@ -833,6 +836,7 @@ export function useRelayraStore() {
           updatedAt: 'Saved just now',
           labels: payload.labels || [],
           firstComment: payload.firstComment?.trim() || undefined,
+          platformCaptions: payload.platformCaptions,
         };
         const exists = prev.drafts.some((d) => d.id === draft.id);
         const nextDrafts = exists
@@ -1067,6 +1071,34 @@ export function useRelayraStore() {
     },
     [pushToast]
   );
+
+
+  const bulkImportPosts = useCallback((rows: {project:string;title:string;caption:string;platforms:string;date:string;time:string;labels?:string;firstComment?:string}[]) => {
+    let added=0; const errors:string[]=[];
+    setState((prev)=>{
+      const created:QueuedPost[]=[];
+      rows.slice(0,200).forEach((row,i)=>{
+        const project=prev.projects.find(p=>p.id===row.project||p.name.toLowerCase()===row.project.trim().toLowerCase());
+        if(!project){errors.push(`Row ${i+2}: project "${row.project}" not found`);return;}
+        if(!project.active){errors.push(`Row ${i+2}: ${project.name} is paused`);return;}
+        const plats=row.platforms.split(/[;|]/).map(x=>x.trim().toLowerCase()).filter((x):x is Platform=>['youtube','instagram','facebook','tiktok'].includes(x));
+        if(!row.caption.trim()||!plats.length||!/^\d{4}-\d{2}-\d{2}$/.test(row.date)||!isValidTime(row.time)){errors.push(`Row ${i+2}: caption, valid platform, date and HH:mm time required`);return;}
+        const [yy,mo,dd]=row.date.split('-').map(Number); const [hh,mm]=row.time.split(':').map(Number);
+        const dt=new Date(yy,mo-1,dd,hh,mm);
+        if(dt.getTime()<=Date.now()){errors.push(`Row ${i+2}: date/time is in the past`);return;}
+        const key=`csv:${project.id}:${row.title.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-')}:${row.date}:${row.time}`;
+        plats.forEach(platform=>{
+          if(prev.posts.some(p=>p.packageKey===key&&p.platform===platform)||created.some(p=>p.packageKey===key&&p.platform===platform)){errors.push(`Row ${i+2}: duplicate ${platform} skipped`);return;}
+          created.push({id:`csv-${Date.now()}-${i}-${platform}`,packageKey:key,projectId:project.id,projectName:project.name,videoNumber:project.nextVideoNumber,assetCode:'CSV',title:row.title.trim()||row.caption.trim().slice(0,48),caption:row.caption.trim(),platform,platforms:[platform],scheduledFor:dt.toISOString(),dateKey:row.date,timeSlot:row.time,status:'scheduled',thumbnail:project.thumbnail,source:'csv-import',labels:row.labels?row.labels.split(/[;|]/).map(x=>x.trim()).filter(Boolean):[],firstComment:row.firstComment?.trim()||undefined});
+        });
+      });
+      added=created.length;
+      if(!created.length) return prev;
+      return {...prev,posts:[...prev.posts,...created].sort((a,b)=>a.scheduledFor.localeCompare(b.scheduledFor)),lastUpdated:new Date().toISOString()};
+    });
+    pushToast(added?`Imported ${added} queue ${added===1?'entry':'entries'}`:'Nothing imported',errors.slice(0,3).join(' · ')||undefined,added?'success':'warning');
+    return {added,errors};
+  },[pushToast]);
 
   const deletePost = useCallback(
     (postId: string) => {
@@ -2158,6 +2190,7 @@ export function useRelayraStore() {
     retryPost,
     deletePost,
     updateQueuedPost,
+    bulkImportPosts,
     setQueuedPostStatus,
     updateAutomation,
     toggleAutomationRule,
