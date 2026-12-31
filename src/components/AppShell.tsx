@@ -16,6 +16,8 @@ import {
   ListChecks,
   LogOut,
   Menu,
+  Moon,
+  Sun,
   MoreHorizontal,
   PenSquare,
   Pencil,
@@ -142,6 +144,9 @@ export function AppShell({
   const [profileOpen, setProfileOpen] = useState(false);
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [helpOpen,setHelpOpen]=useState(false);
+  const [dark,setDark]=useState(()=>{try{return localStorage.getItem('relayra-theme')==='dark';}catch{return false;}});
+  useEffect(()=>{document.documentElement.classList.toggle('dark',dark);try{localStorage.setItem('relayra-theme',dark?'dark':'light');}catch{}},[dark]);
 
   // Create / Rename workspace modal
   const [wsModalMode, setWsModalMode] = useState<'create' | 'rename' | null>(null);
@@ -214,6 +219,7 @@ export function AppShell({
         setProfileOpen(false);
         setWsMenuOpen(false);
         setShortcutsOpen(false);
+        setHelpOpen(false);
         return;
       }
 
@@ -223,6 +229,12 @@ export function AppShell({
         e.preventDefault();
         searchInputRef.current?.focus();
         setSearchOpen(true);
+      } else if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+        e.preventDefault();
+        setShortcutsOpen(true);
+      } else if (e.shiftKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        onNavigate('composer');
       } else if (e.key.toLowerCase() === 'n') {
         e.preventDefault();
         onNavigate('composer');
@@ -498,6 +510,19 @@ export function AppShell({
               }}
             />
           </div>
+          <div className="mt-3 space-y-2.5">
+            {[
+              {label:'Queue entries',used:postsUsed,limit:billing.postsLimit},
+              {label:'Projects',used:projects.length,limit:Math.max(projects.length, billing.plan==='Free'?3:billing.plan==='Creator'?10:50)},
+              {label:'Scheduled',used:posts.filter(x=>x.status==='scheduled').length,limit:billing.postsLimit},
+              {label:'Published',used:posts.filter(x=>x.status==='published').length,limit:billing.postsLimit},
+            ].map(m=>(
+              <div key={m.label}>
+                <div className="flex justify-between text-[11px] text-slate-300 tabular-nums"><span>{m.label}</span><span>{m.used} / {m.limit}</span></div>
+                <div className="mt-1 h-1.5 rounded-full bg-white/10 overflow-hidden" role="meter" aria-label={`${m.label} usage`} aria-valuenow={m.used} aria-valuemax={m.limit}>
+                  <div className={`h-full rounded-full ${m.used>=m.limit?'bg-red-400':'bg-[#16C784]'}`} style={{width:`${Math.min(100,Math.round(m.used/Math.max(1,m.limit)*100))}%`}}/></div>
+              </div>))}
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -708,12 +733,16 @@ export function AppShell({
 
           {/* Right Controls */}
           <div className="flex items-center gap-2 shrink-0">
+            <button type="button" onClick={()=>setDark(d=>!d)} aria-label={dark?'Switch to light mode':'Switch to dark mode'} title={dark?'Light mode':'Dark mode'}
+              className="inline-flex p-2 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-[#475569] min-h-[40px] min-w-[40px] items-center justify-center">
+              {dark?<Sun className="w-4 h-4"/>:<Moon className="w-4 h-4"/>}
+            </button>
             <button
               type="button"
-              onClick={() => setShortcutsOpen(true)}
-              aria-label="Keyboard shortcuts and help"
-              title="Keyboard shortcuts"
-              className="hidden sm:inline-flex p-2 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-[#475569] min-h-[40px] min-w-[40px] items-center justify-center"
+              onClick={() => setHelpOpen(true)}
+              aria-label="Help and changelog"
+              title="Help & changelog (?)"
+              className="inline-flex p-2 rounded-lg border border-[#E6EBF1] bg-white hover:bg-slate-50 text-[#475569] min-h-[40px] min-w-[40px] items-center justify-center"
             >
               <HelpCircle className="w-4 h-4" />
             </button>
@@ -884,7 +913,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => onNavigate('composer')}
-              title="New Post (Shortcut: n)"
+              title="New Post (Shift+N)"
               className="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
             >
               <PenSquare className="w-3.5 h-3.5" />
@@ -1001,6 +1030,31 @@ export function AppShell({
         </form>
       </Modal>
 
+      <Modal open={helpOpen} onClose={()=>setHelpOpen(false)} title="Help & Changelog" subtitle="Guides for this workspace and what changed recently.">
+        <div className="space-y-5 text-sm">
+          <div className="space-y-2">
+            <h3 className="font-display font-bold text-[#0A1128]">Quick guides</h3>
+            {[
+              ['Connect accounts','Connections Center → Add Connection. Each Gmail, Facebook login and TikTok stays separate.'],
+              ['Map a project','Project Mapping → choose the exact channel, Page, Instagram, TikTok and Drive folder per project.'],
+              ['Schedule content','Composer for one post, Queue → Bulk CSV import for many, or Automation for Drive folders.'],
+              ['Reschedule','Calendar → drag a post chip to another day, or edit it in the Queue.'],
+            ].map(([t,d])=>(<div key={t} className="rounded-xl border border-[#E6EBF1] p-3"><p className="font-semibold text-[#0A1128]">{t}</p><p className="text-xs text-[#64748B] mt-0.5 leading-relaxed">{d}</p></div>))}
+            <button type="button" onClick={()=>{setHelpOpen(false);setShortcutsOpen(true);}} className="text-xs font-semibold underline underline-offset-2">Keyboard shortcuts (Shift+N, ?)</button>
+          </div>
+          <div className="space-y-2">
+            <h3 className="font-display font-bold text-[#0A1128]">Changelog</h3>
+            {[
+              ['Per-platform captions','Composer preview tabs with a custom caption per platform.'],
+              ['Bulk CSV import','Import up to 200 scheduled rows into the Queue with duplicate checks.'],
+              ['Calendar views','Month, week, day and feed views, with drag-to-reschedule.'],
+              ['Dark mode & shortcuts','Theme toggle in the header; Shift+N opens Composer, ? shows shortcuts.'],
+              ['Ideas & brand voices','Ideas board, signatures, hashtag groups, labels and recurring posts.'],
+            ].map(([t,d])=>(<div key={t} className="flex gap-2.5"><span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#16C784] shrink-0"/><p className="text-xs leading-relaxed"><strong className="text-[#0A1128]">{t}.</strong> <span className="text-[#64748B]">{d}</span></p></div>))}
+          </div>
+        </div>
+      </Modal>
+
       {/* Keyboard Shortcuts Help Modal */}
       <Modal
         open={shortcutsOpen}
@@ -1010,7 +1064,8 @@ export function AppShell({
       >
         <div className="divide-y divide-[#E6EBF1] text-sm">
           {[
-            { key: 'n', desc: 'Open Composer to create a new post' },
+            { key: 'Shift+N', desc: 'Open Composer to create a new post' },
+            { key: '?', desc: 'Open keyboard shortcuts' },
             { key: '/', desc: 'Focus global workspace search' },
             { key: 'Esc', desc: 'Close open dropdowns and popovers' },
           ].map((item) => (

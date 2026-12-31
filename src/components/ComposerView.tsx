@@ -17,6 +17,7 @@ import type { BrandVoice, CaptionSignature, ContentIdea, ContentLabel, DraftPost
 
 const PLATFORMS: Platform[] = ['youtube', 'instagram', 'facebook', 'tiktok'];
 const MAX_CHARS = 2200;
+const PLATFORM_LIMITS: Record<Platform, number> = { youtube: 5000, instagram: 2200, facebook: 5000, tiktok: 2200 };
 
 export function ComposerView({
   projects,
@@ -43,6 +44,7 @@ export function ComposerView({
     thumbnail?: string;
     fromDraftId?: string;
     labels?: string[]; firstComment?: string; recurrence?: {frequency:'daily'|'weekly';occurrences:number};
+    platformCaptions?: Partial<Record<Platform,string>>;
   }) => void;
   onSaveDraft: (payload: {
     id?: string;
@@ -53,7 +55,7 @@ export function ComposerView({
     date: string;
     time: string;
     thumbnail?: string;
-    labels?: string[]; firstComment?: string;
+    labels?: string[]; firstComment?: string; platformCaptions?: Partial<Record<Platform,string>>;
   }) => void;
   onDeleteDraft: (id: string) => void;
   onGoToQueue: () => void;
@@ -68,6 +70,8 @@ export function ComposerView({
   const [editingDraftId, setEditingDraftId] = useState<string | undefined>(undefined);
   const [projectId, setProjectId] = useState(initialIdea?.projectId && projects.some(p=>p.id===initialIdea.projectId) ? initialIdea.projectId : defaultProject?.id ?? '');
   const [title, setTitle] = useState(initialIdea?.title ?? '');
+  const [platformCaptions,setPlatformCaptions]=useState<Partial<Record<Platform,string>>>({});
+  const [previewTab,setPreviewTab]=useState<Platform>('instagram');
   const [caption, setCaption] = useState(initialIdea ? [initialIdea.notes, initialIdea.labels.map(l=>'#'+l.replace(/\s+/g,'')).join(' ')].filter(Boolean).join('\n\n') : '');
   const [firstComment,setFirstComment]=useState(''); const [selectedLabels,setSelectedLabels]=useState<string[]>(initialIdea?.labels??[]);
   const [recurring,setRecurring]=useState(false); const [frequency,setFrequency]=useState<'daily'|'weekly'>('weekly'); const [occurrences,setOccurrences]=useState(4);
@@ -123,7 +127,7 @@ export function ComposerView({
   const resetForm = () => {
     setEditingDraftId(undefined);
     setTitle('');
-    setCaption('');
+    setCaption(''); setPlatformCaptions({});
     setMediaFileName(null);
     setMediaPreview(null);
     setCaptionError('');
@@ -187,7 +191,7 @@ export function ComposerView({
       time,
       thumbnail: mediaPreview ?? activeProject.thumbnail,
       fromDraftId: editingDraftId,
-      labels: selectedLabels, firstComment,
+      labels: selectedLabels, firstComment, platformCaptions,
       recurrence: recurring ? {frequency, occurrences} : undefined,
     });
     resetForm();
@@ -213,7 +217,7 @@ export function ComposerView({
       date,
       time,
       thumbnail: mediaPreview ?? activeProject.thumbnail,
-      labels: selectedLabels, firstComment,
+      labels: selectedLabels, firstComment, platformCaptions,
     });
     resetForm();
   };
@@ -227,7 +231,7 @@ export function ComposerView({
     setDate(draft.date);
     setTime(draft.time);
     setMediaPreview(draft.thumbnail);
-    setSelectedLabels(draft.labels??[]); setFirstComment(draft.firstComment??'');
+    setSelectedLabels(draft.labels??[]); setFirstComment(draft.firstComment??''); setPlatformCaptions(draft.platformCaptions??{});
     setCaptionError('');
     setPlatformError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -342,6 +346,13 @@ export function ComposerView({
           <div className="card-surface overflow-hidden">
             <div className="px-5 sm:px-6 py-4 border-b border-[#E6EBF1] flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-sm font-bold text-[#101828]">Release Preview</h2>
+              <div className="flex flex-wrap gap-1" role="tablist" aria-label="Platform preview">
+                {(selectedPlatforms.length?selectedPlatforms:PLATFORMS).map(pl=>(
+                  <button key={pl} type="button" role="tab" aria-selected={previewTab===pl} onClick={()=>setPreviewTab(pl)}
+                    className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold border min-h-[32px] ${previewTab===pl?'bg-[#101828] text-white border-[#101828]':'border-[#E6EBF1] text-[#64748B]'}`}>
+                    {PLATFORM_META[pl].label}{platformCaptions[pl]?.trim()?' •':''}
+                  </button>))}
+              </div>
               <span className="inline-flex items-center gap-1.5 text-xs text-[#64748B] font-mono tabular-nums">
                 <Calendar className="w-3.5 h-3.5" /> {date} · {time}
               </span>
@@ -371,7 +382,7 @@ export function ComposerView({
                   {title.trim() || 'Your post headline will appear here'}
                 </p>
                 <p className="mt-1.5 text-xs text-[#475569] whitespace-pre-wrap leading-relaxed break-words">
-                  {caption.trim() || 'Start typing a caption to preview how your copy reads below the cover frame.'}
+                  {(platformCaptions[previewTab]?.trim() || caption.trim()) || 'Start typing a caption to preview how your copy reads below the cover frame.'}
                 </p>
               </div>
             </div>
@@ -429,6 +440,33 @@ export function ComposerView({
                 }`} />
               {captionError && (
                 <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">{captionError}</p>
+              )}
+              {selectedPlatforms.length>0 && (
+                <div className="mt-4 rounded-xl border border-[#E6EBF1] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-[#101828]">Per-platform caption</p>
+                    <span className="text-[11px] text-[#64748B]">Empty = main caption is used</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedPlatforms.map(pl=>(
+                      <button key={pl} type="button" onClick={()=>setPreviewTab(pl)}
+                        className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold border min-h-[32px] ${previewTab===pl?'bg-[#E8F9F2] border-[#16C784] text-[#101828]':'border-[#E6EBF1] text-[#64748B]'}`}>
+                        {PLATFORM_META[pl].label}{platformCaptions[pl]?.trim()?' (custom)':''}
+                      </button>))}
+                  </div>
+                  {selectedPlatforms.includes(previewTab) && (<>
+                    <textarea rows={3} maxLength={PLATFORM_LIMITS[previewTab]}
+                      value={platformCaptions[previewTab]??''}
+                      onChange={e=>setPlatformCaptions(prev=>({...prev,[previewTab]:e.target.value}))}
+                      placeholder={`Custom ${PLATFORM_META[previewTab].label} caption (optional)`}
+                      aria-label={`Custom ${PLATFORM_META[previewTab].label} caption`}
+                      className="w-full rounded-xl border border-[#E6EBF1] px-3.5 py-2.5 text-sm text-[#101828]" />
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono tabular-nums text-[#64748B]">{(platformCaptions[previewTab]??'').length} / {PLATFORM_LIMITS[previewTab]}</span>
+                      {platformCaptions[previewTab] && <button type="button" onClick={()=>setPlatformCaptions(prev=>({...prev,[previewTab]:''}))} className="text-[11px] font-semibold underline underline-offset-2">Clear override</button>}
+                    </div>
+                  </>)}
+                </div>
               )}
             </div>
 

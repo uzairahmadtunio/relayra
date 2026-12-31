@@ -13,17 +13,24 @@ export function CalendarView({
   projects,
   onOpenComposerForDate,
   onRetry,
+  onReschedule,
 }: {
   posts: QueuedPost[];
   projects: Project[];
   onOpenComposerForDate: (dateKey: string) => void;
   onRetry: (id: string) => void;
+  onReschedule?: (id:string,dateKey:string)=>boolean;
 }) {
   const today = useMemo(() => new Date(), []);
   const todayKey = formatDateKey(today);
   const [viewDate, setViewDate] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
   const [projectFilter, setProjectFilter] = useState<string>('all');
+  const [calView,setCalView]=useState<'month'|'week'|'day'|'feed'>('month');
+  const [dragId,setDragId]=useState<string|null>(null); const [dropKey,setDropKey]=useState<string|null>(null); const [dragMsg,setDragMsg]=useState('');
+  const dropOnDay=(key:string)=>{ if(!dragId||!onReschedule)return; const post=posts.find(x=>x.id===dragId);
+    if(post&&post.dateKey!==key){ const ok=onReschedule(dragId,key); setDragMsg(ok?`Moved "${post.title}" to ${key} (${post.timeSlot}).`:'Could not move — the new slot must be in the future and the entry editable.'); if(ok)setSelectedDateKey(key); }
+    setDragId(null); setDropKey(null); };
 
   const projectAccentMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -123,6 +130,65 @@ export function CalendarView({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex flex-wrap gap-1 p-1 bg-slate-200/70 rounded-lg" role="tablist" aria-label="Calendar view">
+          {(['month','week','day','feed'] as const).map(v=>(
+            <button key={v} type="button" role="tab" aria-selected={calView===v} onClick={()=>setCalView(v)}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold capitalize min-h-[36px] ${calView===v?'bg-white text-[#101828] shadow-xs':'text-[#64748B]'}`}>{v}</button>))}
+        </div>
+        <span className="text-[11px] text-[#64748B]">Drag a scheduled post chip onto another day to reschedule (same time).</span>
+        {dragMsg && <span className="text-[11px] font-semibold text-[#0F9D68]" role="status">{dragMsg}</span>}
+      </div>
+
+      {calView==='feed' ? (
+        <div className="card-surface overflow-hidden">
+          <div className="px-5 sm:px-6 py-4 border-b border-[#E6EBF1]"><h2 className="font-display text-base font-bold text-[#101828]">Feed — chronological</h2></div>
+          {visiblePosts.length===0 ? <p className="p-8 text-center text-sm text-[#64748B]">No posts yet. Schedule one in Composer.</p> :
+          <div className="divide-y divide-[#E6EBF1]">{[...visiblePosts].sort((a,b)=>`${a.dateKey} ${a.timeSlot}`.localeCompare(`${b.dateKey} ${b.timeSlot}`)).map(post=>(
+            <button key={post.id} type="button" onClick={()=>{setSelectedDateKey(post.dateKey);setCalView('day');}} className="w-full px-5 sm:px-6 py-3.5 flex items-center gap-3 text-left hover:bg-[#F8FAFC]">
+              <MediaThumbnail src={post.thumbnail} alt={post.title}/>
+              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#101828] break-words">{post.title}</span>
+              <span className="block text-xs text-[#64748B] tabular-nums">{post.dateKey} · {post.timeSlot} · {post.projectName} → {destinationLabel(post,projects.find(pr=>pr.id===post.projectId))}</span></span>
+              <StatusIndicator status={post.status}/>
+            </button>))}</div>}
+        </div>
+      ) : calView==='day' ? (
+        <div className="card-surface overflow-hidden max-w-2xl">
+          <div className="px-5 sm:px-6 py-4 border-b border-[#E6EBF1] flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-base font-bold text-[#101828] tabular-nums">{selectedDateKey}</h2>
+            <div className="flex gap-1.5">
+              <button type="button" aria-label="Previous day" onClick={()=>{const d=new Date(selectedDateKey+'T12:00');d.setDate(d.getDate()-1);setSelectedDateKey(formatDateKey(d));}} className="p-2 rounded-lg border border-[#E6EBF1] min-h-[36px] min-w-[36px]"><ChevronLeft className="w-4 h-4"/></button>
+              <button type="button" onClick={()=>setSelectedDateKey(todayKey)} className="px-3 py-1.5 rounded-lg border border-[#E6EBF1] text-xs font-semibold min-h-[36px]">Today</button>
+              <button type="button" aria-label="Next day" onClick={()=>{const d=new Date(selectedDateKey+'T12:00');d.setDate(d.getDate()+1);setSelectedDateKey(formatDateKey(d));}} className="p-2 rounded-lg border border-[#E6EBF1] min-h-[36px] min-w-[36px]"><ChevronRight className="w-4 h-4"/></button>
+            </div>
+          </div>
+          {selectedPosts.length===0 ? <div className="p-8 text-center space-y-3"><p className="text-sm font-semibold text-[#101828]">No posts this day</p>
+            <button type="button" onClick={()=>onOpenComposerForDate(selectedDateKey)} className="px-4 py-2 rounded-xl bg-[#16C784] text-[#101828] text-xs font-bold min-h-[38px]">Schedule Post</button></div>
+          : <div className="divide-y divide-[#E6EBF1]">{selectedPosts.map(post=>(
+            <div key={post.id} className="p-4 flex items-center gap-3"><span className="text-xs font-mono font-bold tabular-nums w-12 shrink-0">{post.timeSlot}</span>
+              <MediaThumbnail src={post.thumbnail} alt={post.title}/>
+              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-[#101828] break-words">{post.title}</p>
+              <p className="text-xs text-[#64748B] break-words">{post.projectName} → {destinationLabel(post,projects.find(pr=>pr.id===post.projectId))} · {PLATFORM_META[post.platform].label}</p></div>
+              <StatusIndicator status={post.status}/></div>))}</div>}
+        </div>
+      ) : calView==='week' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-7 gap-2">
+          {Array.from({length:7},(_,i)=>{const base=new Date(selectedDateKey+'T12:00');const d=new Date(base);d.setDate(base.getDate()-base.getDay()+i);const key=formatDateKey(d);const dayPosts=postsByDate.get(key)??[];return (
+            <div key={key} onDragOver={e=>{e.preventDefault();setDropKey(key);}} onDragLeave={()=>setDropKey(null)} onDrop={e=>{e.preventDefault();dropOnDay(key);}}
+              className={`card-surface p-3 min-h-[140px] space-y-2 ${dropKey===key?'ring-2 ring-[#16C784]':''} ${key===todayKey?'border-[#16C784]':''}`}>
+              <button type="button" onClick={()=>{setSelectedDateKey(key);setCalView('day');}} className="w-full text-left">
+                <span className="block text-[11px] font-semibold text-[#64748B]">{WEEKDAYS[d.getDay()]}</span>
+                <span className="block text-base font-bold text-[#101828] tabular-nums">{d.getDate()}</span></button>
+              {dayPosts.map(post=>(
+                <div key={post.id} draggable={post.status==='scheduled'||post.status==='paused'} onDragStart={()=>setDragId(post.id)} onDragEnd={()=>{setDragId(null);setDropKey(null);}}
+                  title="Drag to another day to reschedule"
+                  className="px-2 py-1.5 rounded-lg border border-[#E6EBF1] bg-[#F5F7FA] text-[11px] cursor-grab active:cursor-grabbing">
+                  <span className="font-mono tabular-nums font-semibold">{post.timeSlot}</span> {PLATFORM_META[post.platform].short} · <span className="break-words">{post.title}</span>
+                </div>))}
+              {dayPosts.length===0&&<p className="text-[11px] text-[#94A3B8]">Empty</p>}
+            </div>);})}
+        </div>
+      ) : (
       <div className="grid xl:grid-cols-12 gap-6 items-start">
         <div className="xl:col-span-8 card-surface overflow-hidden">
           <div className="px-6 py-4 border-b border-[#E6EBF1] flex items-center justify-between gap-4">
@@ -181,6 +247,9 @@ export function CalendarView({
                 <button
                   key={cell.key}
                   type="button"
+                  onDragOver={(e)=>{e.preventDefault();setDropKey(cell.key);}}
+                  onDragLeave={()=>setDropKey(null)}
+                  onDrop={(e)=>{e.preventDefault();dropOnDay(cell.key);}}
                   onClick={() => setSelectedDateKey(cell.key)}
                   className={`p-1.5 sm:p-2 text-left flex flex-col gap-1 transition-colors ${
                     isSelected
@@ -210,7 +279,11 @@ export function CalendarView({
                       return (
                         <div
                           key={post.id}
-                          className={`hidden sm:flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium truncate ${chipBg}`}
+                          draggable={post.status==='scheduled'||post.status==='paused'}
+                          onDragStart={(e)=>{e.stopPropagation();setDragId(post.id);}}
+                          onDragEnd={()=>{setDragId(null);setDropKey(null);}}
+                          title="Drag to another day to reschedule"
+                          className={`hidden sm:flex cursor-grab active:cursor-grabbing items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium truncate ${chipBg}`}
                         >
                           <span
                             className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -361,6 +434,7 @@ export function CalendarView({
         </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

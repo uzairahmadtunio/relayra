@@ -1,11 +1,24 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Clock3, FolderSync, Pause, Pencil, Play, Plus, RotateCcw, Search, SkipForward, Trash2 } from 'lucide-react';
+import { CheckCircle2, Clock3, Download, FolderSync, Pause, Pencil, Play, Plus, RotateCcw, Search, SkipForward, Trash2, Upload } from 'lucide-react';
 import { PLATFORM_META, PlatformIcon } from './BrandIcons';
 import { MediaThumbnail, StatusIndicator } from './UiPrimitives';
 import type { IntegrationItem, Platform, Project, QueuedPost } from '../types';
 import { destinationLabel } from './projectGuards';
 
 type QueueTab = 'all' | 'scheduled' | 'paused' | 'publishing' | 'failed' | 'published' | 'skipped';
+export interface CsvImportRow { project:string; title:string; caption:string; platforms:string; date:string; time:string; labels?:string; firstComment?:string; }
+// Small RFC4180-style parser: quoted fields, escaped quotes, CRLF.
+export function parseCsv(text:string): string[][] {
+  const rows:string[][]=[]; let row:string[]=[]; let field=''; let quoted=false;
+  for(let i=0;i<text.length;i++){ const c=text[i];
+    if(quoted){ if(c==='"'){ if(text[i+1]==='"'){field+='"';i++;} else quoted=false; } else field+=c; }
+    else if(c==='"') quoted=true;
+    else if(c===','){row.push(field);field='';}
+    else if(c==='\n'||c==='\r'){ if(c==='\r'&&text[i+1]==='\n')i++; row.push(field);field=''; if(row.some(x=>x.trim()))rows.push(row); row=[]; }
+    else field+=c;
+  }
+  row.push(field); if(row.some(x=>x.trim()))rows.push(row); return rows;
+}
 
 export function QueueView({
   posts,
@@ -18,6 +31,7 @@ export function QueueView({
   onSetPostStatus,
   onOpenComposer,
   onOpenAutomation,
+  onBulkImport,
 }: {
   posts: QueuedPost[];
   projects: Project[];
@@ -29,6 +43,7 @@ export function QueueView({
   onSetPostStatus?: (id: string, status: 'paused' | 'skipped' | 'scheduled') => void;
   onOpenComposer: () => void;
   onOpenAutomation: () => void;
+  onBulkImport?: (rows:CsvImportRow[])=>{added:number;errors:string[]};
 }) {
   const [tab, setTab] = useState<QueueTab>('all');
   const [projectFilter, setProjectFilter] = useState<string>('all');
@@ -40,6 +55,16 @@ export function QueueView({
   const [editDate, setEditDate] = useState('');
   const [editTime, setEditTime] = useState('');
   const [editError, setEditError] = useState('');
+  const [csvRows,setCsvRows]=useState<CsvImportRow[]>([]); const [csvName,setCsvName]=useState(''); const [csvError,setCsvError]=useState(''); const [csvResult,setCsvResult]=useState('');
+  const handleCsv=async(file:File|undefined)=>{ if(!file)return; setCsvError(''); setCsvResult(''); setCsvName(file.name);
+    const grid=parseCsv(await file.text()); if(grid.length<2){setCsvError('CSV needs a header row plus at least one post row.');setCsvRows([]);return;}
+    const head=grid[0].map(h=>h.trim().toLowerCase().replace(/[^a-z]/g,''));
+    const idx=(...names:string[])=>head.findIndex(h=>names.includes(h));
+    const cols={project:idx('project','projectname'),title:idx('title'),caption:idx('caption','text'),platforms:idx('platforms','platform'),date:idx('date'),time:idx('time'),labels:idx('labels','label'),firstComment:idx('firstcomment','comment')};
+    if(cols.project<0||cols.caption<0||cols.platforms<0||cols.date<0||cols.time<0){setCsvError('Required columns: project, caption, platforms, date, time. Title, labels and firstComment are optional.');setCsvRows([]);return;}
+    setCsvRows(grid.slice(1,201).map(r=>({project:r[cols.project]??'',title:cols.title>=0?r[cols.title]??'':'',caption:r[cols.caption]??'',platforms:r[cols.platforms]??'',date:(r[cols.date]??'').trim(),time:(r[cols.time]??'').trim(),labels:cols.labels>=0?r[cols.labels]:undefined,firstComment:cols.firstComment>=0?r[cols.firstComment]:undefined})));
+  };
+  const downloadTemplate=()=>{ const blob=new Blob(['project,title,caption,platforms,date,time,labels,firstComment\n'],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='relayra-queue-template.csv'; a.click(); URL.revokeObjectURL(a.href); };
   const openEdit = (post: QueuedPost) => {
     setEditing(post); setEditTitle(post.title); setEditCaption(post.caption || '');
     setEditDate(post.dateKey); setEditTime(post.timeSlot); setEditError('');
@@ -114,6 +139,26 @@ export function QueueView({
             Add Manual Post
           </button>
         </div>
+      </div>
+
+      <div className="card-surface p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 className="font-display text-sm font-bold text-[#0A1128]">Bulk CSV import</h2>
+          <p className="text-xs text-[#64748B] mt-0.5">Columns: project, title, caption, platforms (youtube;instagram), date (YYYY-MM-DD), time (HH:mm), labels, firstComment. Max 200 rows; duplicates and past times are skipped with reasons.</p></div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={downloadTemplate} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E6EBF1] bg-white text-xs font-semibold min-h-[40px]"><Download className="w-3.5 h-3.5"/>Template</button>
+            <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E6EBF1] bg-white text-xs font-semibold min-h-[40px] cursor-pointer"><Upload className="w-3.5 h-3.5"/>Choose CSV
+              <input type="file" accept=".csv,text/csv" className="hidden" onChange={e=>handleCsv(e.target.files?.[0])}/></label>
+          </div>
+        </div>
+        {csvName && <p className="text-xs text-[#64748B]">{csvName}{csvRows.length?` — ${csvRows.length} row${csvRows.length===1?'':'s'} ready`:''}</p>}
+        {csvError && <p className="text-xs font-medium text-red-600" role="alert">{csvError}</p>}
+        {csvRows.length>0 && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-[#64748B]"><th className="py-1.5 pr-3">Project</th><th className="py-1.5 pr-3">Title</th><th className="py-1.5 pr-3">Platforms</th><th className="py-1.5">When</th></tr></thead>
+          <tbody>{csvRows.slice(0,5).map((r,i)=><tr key={i} className="border-t border-[#E6EBF1]"><td className="py-1.5 pr-3">{r.project}</td><td className="py-1.5 pr-3">{r.title||r.caption.slice(0,40)}</td><td className="py-1.5 pr-3">{r.platforms}</td><td className="py-1.5 tabular-nums">{r.date} {r.time}</td></tr>)}</tbody></table>
+          {csvRows.length>5&&<p className="text-[11px] text-[#64748B] mt-1">+{csvRows.length-5} more rows</p>}</div>}
+        {csvRows.length>0 && <button type="button" onClick={()=>{const res=onBulkImport?.(csvRows); setCsvResult(res?`Imported ${res.added}. ${res.errors.slice(0,4).join(' · ')}`:'Import unavailable'); if(res?.added)setCsvRows([]);}}
+          className="px-4 py-2.5 rounded-lg bg-[#16C784] hover:bg-[#12B074] text-[#0A1128] text-xs font-bold min-h-[42px]">Import {csvRows.length} rows to queue</button>}
+        {csvResult && <p className="text-xs text-[#475569]" role="status">{csvResult}</p>}
       </div>
 
       <p className="flex items-start gap-2 text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
